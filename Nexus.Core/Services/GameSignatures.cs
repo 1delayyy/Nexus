@@ -187,10 +187,23 @@ public static class GameSignatures
             Tagline = "An urban fantasy action RPG in New Eridu.", Accent = "#ff9ecb",
             NameKeywords = new[] { "Zenless" },
             Publishers = new[] { "COGNOSPHERE", "HoYoverse" },
-            SteamAppIds = new[] { 1599340 },
+            SteamAppIds = new[] { 4162040 },
             LauncherExeNames = new[] { "HoYoLauncher.exe", "launcher.exe" },
             GameExeNames = new[] { "ZenlessZoneZero.exe" },
+            BundledArt = @"Assets\art\zzz.jpg", BundledLogo = @"Assets\logos\zzz.png",
             HomeHeadline = "Zenless Zone Zero",
+            DownloadUrl = "https://zenless.hoyoverse.com/en/download",
+            SteamAppId = 4162040,
+            TopUpUrl = "https://sdk.hoyoverse.com/payment/zenless/index.html",
+            SocialLinks = new[]
+            {
+                new SocialLink { Icon = "▶", IconPath = @"Assets\logos\social\youtube.png", Name = "YouTube", Url = "https://www.youtube.com/@ZZZ_Official" },
+                new SocialLink { Icon = "𝕏", IconPath = @"Assets\logos\social\x.png", Name = "X", Url = "https://x.com/ZZZ_EN" },
+                new SocialLink { Icon = "🎮", IconPath = @"Assets\logos\social\discord.png", Name = "Discord", Url = "https://discord.gg/zenlesszonezero" },
+                new SocialLink { Icon = "📘", IconPath = @"Assets\logos\social\facebook.png", Name = "Facebook", Url = "https://www.facebook.com/ZZZ.Official.EN" },
+                new SocialLink { Icon = "📸", IconPath = @"Assets\logos\social\instagram.png", Name = "Instagram", Url = "https://www.instagram.com/zzz.official.en/" },
+                new SocialLink { Icon = "🎵", IconPath = @"Assets\logos\social\tiktok.png", Name = "TikTok", Url = "https://www.tiktok.com/@zenlesszonezero" },
+            },
         },
         new GameSignature
         {
@@ -198,10 +211,22 @@ public static class GameSignatures
             Tagline = "A turn-based JRPG across the stars.", Accent = "#9ecbff",
             NameKeywords = new[] { "Star Rail", "StarRail", "Honkai" },
             Publishers = new[] { "COGNOSPHERE", "HoYoverse" },
-            SteamAppIds = new[] { 1395820 },
             LauncherExeNames = new[] { "HoYoLauncher.exe", "launcher.exe" },
             GameExeNames = new[] { "StarRail.exe" },
+            BundledArt = @"Assets\art\hsr.jpg", BundledLogo = @"Assets\logos\hsr.png",
             HomeHeadline = "Honkai: Star Rail",
+            DownloadUrl = "https://hsr.hoyoverse.com/en-us/download",
+            EpicStoreUrl = "https://store.epicgames.com/en-US/p/honkai-star-rail",
+            TopUpUrl = "https://sdk.hoyoverse.com/payment/hsr/index.html",
+            SocialLinks = new[]
+            {
+                new SocialLink { Icon = "▶", IconPath = @"Assets\logos\social\youtube.png", Name = "YouTube", Url = "https://www.youtube.com/@HonkaiStarRail" },
+                new SocialLink { Icon = "𝕏", IconPath = @"Assets\logos\social\x.png", Name = "X", Url = "https://x.com/honkaistarrail" },
+                new SocialLink { Icon = "🎮", IconPath = @"Assets\logos\social\discord.png", Name = "Discord", Url = "https://discord.gg/honkaistarrail" },
+                new SocialLink { Icon = "📘", IconPath = @"Assets\logos\social\facebook.png", Name = "Facebook", Url = "https://www.facebook.com/HonkaiStarRail" },
+                new SocialLink { Icon = "📸", IconPath = @"Assets\logos\social\instagram.png", Name = "Instagram", Url = "https://www.instagram.com/honkaistarrail/" },
+                new SocialLink { Icon = "🎵", IconPath = @"Assets\logos\social\tiktok.png", Name = "TikTok", Url = "https://www.tiktok.com/@honkaistarrail_official" },
+            },
         },
         new GameSignature
         {
@@ -209,10 +234,22 @@ public static class GameSignatures
             Tagline = "An open-world MMORPG in Aida.", Accent = "#c792ff",
             NameKeywords = new[] { "Tower of Fantasy", "TowerOfFantasy" },
             Publishers = new[] { "Perfect World", "Level Infinite" },
-            SteamAppIds = new[] { 1519600 },
+            SteamAppIds = new[] { 2064650 },
             LauncherExeNames = new[] { "launcher.exe", "TowerOfFantasyLauncher.exe" },
             GameExeNames = new[] { "TowerOfFantasyClient.exe" },
+            BundledArt = @"Assets\art\tof.jpg", BundledLogo = @"Assets\logos\tof.png",
             HomeHeadline = "Tower of Fantasy",
+            DownloadUrl = "https://tof.perfectworld.com/en/index.html",
+            SteamAppId = 2064650,
+            SocialLinks = new[]
+            {
+                new SocialLink { Icon = "▶", IconPath = @"Assets\logos\social\youtube.png", Name = "YouTube", Url = "https://www.youtube.com/@TowerofFantasy" },
+                new SocialLink { Icon = "𝕏", IconPath = @"Assets\logos\social\x.png", Name = "X", Url = "https://x.com/ToF_EN_Official" },
+                new SocialLink { Icon = "🎮", IconPath = @"Assets\logos\social\discord.png", Name = "Discord", Url = "https://discord.gg/toweroffantasy" },
+                new SocialLink { Icon = "📘", IconPath = @"Assets\logos\social\facebook.png", Name = "Facebook", Url = "https://www.facebook.com/TowerofFantasy.Official" },
+                new SocialLink { Icon = "📸", IconPath = @"Assets\logos\social\instagram.png", Name = "Instagram", Url = "https://www.instagram.com/toweroffantasy_official/" },
+                new SocialLink { Icon = "🎵", IconPath = @"Assets\logos\social\tiktok.png", Name = "TikTok", Url = "https://www.tiktok.com/@toweroffantasy_official" },
+            },
         },
         new GameSignature
         {
@@ -220,10 +257,23 @@ public static class GameSignatures
             Tagline = "A school-life RPG in Kivotos.", Accent = "#7ec8ff",
             NameKeywords = new[] { "Blue Archive", "BlueArchive" },
             Publishers = new[] { "Nexon", "Yostar" },
-            SteamAppIds = new[] { 1966720 },
+            SteamAppIds = new[] { 3557620 },
             LauncherExeNames = new[] { "launcher.exe" },
             GameExeNames = new[] { "BlueArchive.exe" },
+            BundledArt = @"Assets\art\bluearchive.jpg", BundledLogo = @"Assets\logos\bluearchive.png",
             HomeHeadline = "Blue Archive",
+            DownloadUrl = "https://bluearchive.nexon.com/",
+            SteamAppId = 3557620,
+            TopUpUrl = "https://bluearchive.nexon.com/",
+            TopUpNote = "In-game only",
+            SocialLinks = new[]
+            {
+                new SocialLink { Icon = "▶", IconPath = @"Assets\logos\social\youtube.png", Name = "YouTube", Url = "https://www.youtube.com/@bluearchive_Global" },
+                new SocialLink { Icon = "𝕏", IconPath = @"Assets\logos\social\x.png", Name = "X", Url = "https://x.com/EN_BlueArchive" },
+                new SocialLink { Icon = "🎮", IconPath = @"Assets\logos\social\discord.png", Name = "Discord", Url = "https://discord.com/invite/bluearchiveglobal" },
+                new SocialLink { Icon = "📘", IconPath = @"Assets\logos\social\facebook.png", Name = "Facebook", Url = "https://www.facebook.com/EN.BlueArchive" },
+                new SocialLink { Icon = "📸", IconPath = @"Assets\logos\social\instagram.png", Name = "Instagram", Url = "https://www.instagram.com/en.bluearchive/" },
+            },
         },
         new GameSignature
         {
@@ -231,10 +281,22 @@ public static class GameSignatures
             Tagline = "A tower-defence RPG in Rhodes Island.", Accent = "#ffd479",
             NameKeywords = new[] { "Arknights" },
             Publishers = new[] { "Hypergryph", "Yostar" },
-            SteamAppIds = new[] { 1169370 },
             LauncherExeNames = new[] { "launcher.exe" },
             GameExeNames = new[] { "Arknights.exe" },
+            BundledArt = @"Assets\art\arknights.jpg", BundledLogo = @"Assets\logos\arknights.png",
             HomeHeadline = "Arknights",
+            DownloadUrl = "https://www.arknights.global/",
+            TopUpUrl = "https://www.arknights.global/",
+            TopUpNote = "In-game only",
+            SocialLinks = new[]
+            {
+                new SocialLink { Icon = "▶", IconPath = @"Assets\logos\social\youtube.png", Name = "YouTube", Url = "https://www.youtube.com/c/ArknightsOfficialYostar" },
+                new SocialLink { Icon = "𝕏", IconPath = @"Assets\logos\social\x.png", Name = "X", Url = "https://x.com/ArknightsEN" },
+                new SocialLink { Icon = "🎮", IconPath = @"Assets\logos\social\discord.png", Name = "Discord", Url = "https://discord.gg/arknights" },
+                new SocialLink { Icon = "📘", IconPath = @"Assets\logos\social\facebook.png", Name = "Facebook", Url = "https://www.facebook.com/ArknightsGlobal" },
+                new SocialLink { Icon = "📸", IconPath = @"Assets\logos\social\instagram.png", Name = "Instagram", Url = "https://www.instagram.com/arknights_messenger_official/" },
+                new SocialLink { Icon = "🎵", IconPath = @"Assets\logos\social\tiktok.png", Name = "TikTok", Url = "https://www.tiktok.com/@arknights_en" },
+            },
         },
         new GameSignature
         {
@@ -242,10 +304,21 @@ public static class GameSignatures
             Tagline = "A hack-and-slash action RPG in Crotesk City.", Accent = "#ff8f8f",
             NameKeywords = new[] { "Punishing", "Gray Raven" },
             Publishers = new[] { "Kuro", "KURO GAMES" },
-            SteamAppIds = new[] { 1280980 },
+            SteamAppIds = new[] { 4125930 },
             LauncherExeNames = new[] { "launcher.exe" },
             GameExeNames = new[] { "PunishingGrayRaven.exe" },
+            BundledArt = @"Assets\art\punishing.jpg", BundledLogo = @"Assets\logos\punishing.png",
             HomeHeadline = "Punishing: Gray Raven",
+            DownloadUrl = "https://pgr.kurogame.net/",
+            SteamAppId = 4125930,
+            TopUpUrl = "https://payment.kurogame-service.com/pay/punishinggrayraven/cashier",
+            SocialLinks = new[]
+            {
+                new SocialLink { Icon = "▶", IconPath = @"Assets\logos\social\youtube.png", Name = "YouTube", Url = "https://www.youtube.com/@PunishingGrayRaven" },
+                new SocialLink { Icon = "𝕏", IconPath = @"Assets\logos\social\x.png", Name = "X", Url = "https://x.com/PGR_GLOBAL" },
+                new SocialLink { Icon = "🎮", IconPath = @"Assets\logos\social\discord.png", Name = "Discord", Url = "https://discord.gg/pgr" },
+                new SocialLink { Icon = "📘", IconPath = @"Assets\logos\social\facebook.png", Name = "Facebook", Url = "https://www.facebook.com/PGR.Global" },
+            },
         },
         new GameSignature
         {
@@ -253,10 +326,22 @@ public static class GameSignatures
             Tagline = "Train and race your Uma Musume idols.", Accent = "#ffb3d9",
             NameKeywords = new[] { "Uma Musume", "UmaMusume" },
             Publishers = new[] { "Cygames" },
-            SteamAppIds = new[] { 1369630 },
+            SteamAppIds = new[] { 3224770 },
             LauncherExeNames = new[] { "launcher.exe" },
             GameExeNames = new[] { "UmaMusumePrettyDerby.exe" },
+            BundledArt = @"Assets\art\uma.jpg", BundledLogo = @"Assets\logos\uma.png",
             HomeHeadline = "Uma Musume",
+            DownloadUrl = "https://umamusume.com/",
+            SteamAppId = 3224770,
+            TopUpUrl = "https://umamusume.com/",
+            TopUpNote = "In-game only",
+            SocialLinks = new[]
+            {
+                new SocialLink { Icon = "▶", IconPath = @"Assets\logos\social\youtube.png", Name = "YouTube", Url = "https://www.youtube.com/@umamusume_eng" },
+                new SocialLink { Icon = "𝕏", IconPath = @"Assets\logos\social\x.png", Name = "X", Url = "https://x.com/umamusume_eng" },
+                new SocialLink { Icon = "🎮", IconPath = @"Assets\logos\social\discord.png", Name = "Discord", Url = "https://discord.gg/umamusume-eng" },
+                new SocialLink { Icon = "📘", IconPath = @"Assets\logos\social\facebook.png", Name = "Facebook", Url = "https://www.facebook.com/umamusume.eng" },
+            },
         },
     };
 }

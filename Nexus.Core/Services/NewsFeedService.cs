@@ -56,7 +56,16 @@ public static class NewsFeedService
                     updated++;
                     continue;
                 }
-                var appId = game.Options.FirstOrDefault(o => o.SteamAppId.HasValue)?.SteamAppId;
+                if (string.Equals(game.Id, "hsr", StringComparison.OrdinalIgnoreCase))
+                {
+                    var news = await FetchHsrNewsAsync(ct);
+                    if (news.Count == 0) continue;
+                    game.Home.News = news;
+                    game.Home.Tabs = new List<string> { "News", "Notices", "Events" };
+                    updated++;
+                    continue;
+                }
+                var appId = game.Options.FirstOrDefault(o => o.SteamAppId.HasValue)?.SteamAppId ?? game.SteamAppId;
                 if (!appId.HasValue) continue;
                 var steamNews = await FetchSteamNewsAsync(appId.Value, ct);
                 if (steamNews.Count == 0) continue;
@@ -188,6 +197,47 @@ public static class NewsFeedService
                     Date = date,
                     Tab = tab,
                     Url = $"https://genshin.hoyoverse.com/en/news/detail/{id}",
+                });
+            }
+        }
+        return result;
+    }
+
+    /// <summary>
+    /// Honkai: Star Rail's official news API (same content_v2_user endpoint
+    /// as Genshin, different app token). Channels: 249 News, 250 Notices,
+    /// 251 Events. Returns 5 items per tab, newest first.
+    /// </summary>
+    private static async Task<List<NewsItem>> FetchHsrNewsAsync(CancellationToken ct)
+    {
+        var result = new List<NewsItem>();
+        foreach (var (chanId, tab) in new[] { (249, "News"), (250, "Notices"), (251, "Events") })
+        {
+            using var doc = await Http.GetFromJsonAsync<JsonDocument>(
+                "https://sg-public-api-static.hoyoverse.com/content_v2_user/app/113fe6d3b4514cdd/" +
+                $"getContentList?iPage=1&iPageSize=5&sLangKey=en-us&isPreview=0&iChanId={chanId}", ct)
+                ?? throw new InvalidOperationException("Empty Star Rail news response");
+            if (!doc.RootElement.TryGetProperty("data", out var data) ||
+                !data.TryGetProperty("list", out var items))
+                continue;
+            foreach (var item in items.EnumerateArray())
+            {
+                if (!item.TryGetProperty("sTitle", out var titleEl) ||
+                    !item.TryGetProperty("iInfoId", out var idEl) || !idEl.TryGetInt64(out var id))
+                    continue;
+                string title = titleEl.GetString() ?? "";
+                if (string.IsNullOrWhiteSpace(title)) continue;
+                string date = "";
+                if (item.TryGetProperty("dtStartTime", out var dateEl) &&
+                    DateTime.TryParse(dateEl.GetString(), CultureInfo.InvariantCulture,
+                        DateTimeStyles.AssumeLocal, out var when))
+                    date = when.ToString("MM/dd", CultureInfo.InvariantCulture);
+                result.Add(new NewsItem
+                {
+                    Text = title,
+                    Date = date,
+                    Tab = tab,
+                    Url = $"https://hsr.hoyoverse.com/en-us/news/detail/{id}",
                 });
             }
         }

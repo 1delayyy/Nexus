@@ -18,6 +18,7 @@ Set-Location $root
 Get-Process Nexus -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
 
 Write-Host '== Publishing (self-contained, win-x64) =='
+Remove-Item -Recurse -Force publish -ErrorAction SilentlyContinue
 dotnet publish Nexus.csproj -c Release -r win-x64 --self-contained true -o publish
 if ($LASTEXITCODE -ne 0) { throw 'dotnet publish failed' }
 

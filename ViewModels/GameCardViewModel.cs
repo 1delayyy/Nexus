@@ -258,7 +258,10 @@ public class GameCardViewModel : ViewModelBase
     private string? Resolve(string? path) => _config.ResolveAssetPath(path);
 
     // ----- install option -----
-    public LaunchOption SelectedOption => _game.GetOption(_setting.SelectedOption)!;
+    // Games with no detected install have no options; fall back to a
+    // synthetic "Not installed" option so polling/bindings never deref null.
+    public LaunchOption SelectedOption => _game.GetOption(_setting.SelectedOption)
+        ?? new LaunchOption { Id = "", Label = "Not installed", Mode = LaunchMode.Exe };
     public string OptionLabel => SelectedOption.Label;
 
     /// <summary>Bindable install id (settings dropdown) — picking one persists it.</summary>

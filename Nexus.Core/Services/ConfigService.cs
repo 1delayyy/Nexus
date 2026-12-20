@@ -84,32 +84,8 @@ public class ConfigService
 
             if (game is null)
             {
-                game = new GameDefinition
-                {
-                    Id = sig.Id,
-                    Name = sig.Name,
-                    Tagline = sig.Tagline,
-                    Accent = sig.Accent,
-                    Layout = "rail",
-                    DownloadUrl = sig.DownloadUrl,
-                    SteamAppId = sig.SteamAppId,
-                    EpicStoreUrl = sig.EpicStoreUrl,
-                    TopUpUrl = sig.TopUpUrl,
-                    TopUpNote = sig.TopUpNote,
-                    Detected = true,
-                    Logo = sig.BundledLogo is not null && File.Exists(Path.Combine(AppContext.BaseDirectory, sig.BundledLogo))
-                        ? sig.BundledLogo : null,
-                    Art = sig.BundledArt is not null && File.Exists(Path.Combine(AppContext.BaseDirectory, sig.BundledArt))
-                        ? sig.BundledArt : null,
-                    Home = new LauncherHome
-                    {
-                        Headline = sig.HomeHeadline,
-                        StartLabel = "Play",
-                        Social = sig.SocialLinks.Select(s => s.Icon).ToList(),
-                        SocialLinks = sig.SocialLinks.Select(s => new SocialLink { Icon = s.Icon, IconPath = s.IconPath, Name = s.Name, Url = s.Url }).ToList(),
-                    },
-                };
-                if (game.Art is not null) game.AssetSource = "bundled";
+                game = MakeCatalogueGame(sig);
+                game.Detected = true;
                 Config.Games.Add(game);
                 changed = true;
             }
@@ -159,8 +135,71 @@ public class ConfigService
                 Config.User[game.Id] = new GameUserSetting { SelectedOption = game.DefaultOption };
         }
 
+        // Show the whole catalogue, not just installed games: a game that
+        // isn't on this PC still gets a launcher page (Install instead of
+        // Play, live news, socials, top-up).
+        foreach (var sig in GameSignatures.All)
+        {
+            if (Config.Games.Any(g => string.Equals(g.Id, sig.Id, StringComparison.OrdinalIgnoreCase))) continue;
+            var game = MakeCatalogueGame(sig);
+            Config.Games.Add(game);
+            if (!Config.User.ContainsKey(game.Id))
+                Config.User[game.Id] = new GameUserSetting { SelectedOption = game.DefaultOption };
+            changed = true;
+        }
+
         if (changed) Save();
         return (detected.Count, changed);
+    }
+
+    private static GameDefinition MakeCatalogueGame(GameSignature sig)
+    {
+        var game = new GameDefinition
+        {
+            Id = sig.Id,
+            Name = sig.Name,
+            Tagline = sig.Tagline,
+            Accent = sig.Accent,
+            Layout = "rail",
+            DownloadUrl = sig.DownloadUrl,
+            SteamAppId = sig.SteamAppId,
+            EpicStoreUrl = sig.EpicStoreUrl,
+            TopUpUrl = sig.TopUpUrl,
+            TopUpNote = sig.TopUpNote,
+            Logo = sig.BundledLogo is not null && File.Exists(Path.Combine(AppContext.BaseDirectory, sig.BundledLogo))
+                ? sig.BundledLogo : null,
+            Art = sig.BundledArt is not null && File.Exists(Path.Combine(AppContext.BaseDirectory, sig.BundledArt))
+                ? sig.BundledArt : null,
+            Home = new LauncherHome
+            {
+                Headline = sig.HomeHeadline,
+                Subheadline = sig.Tagline,
+                StartLabel = "Play",
+                EventUrl = sig.DownloadUrl ?? "",
+                Tabs = new List<string> { "News", "Notices", "Events" },
+                Social = sig.SocialLinks.Select(s => s.Icon).ToList(),
+                SocialLinks = sig.SocialLinks.Select(s => new SocialLink { Icon = s.Icon, IconPath = s.IconPath, Name = s.Name, Url = s.Url }).ToList(),
+            },
+        };
+        if (game.Art is not null) game.AssetSource = "bundled";
+        if (string.Equals(sig.Id, "arknights", StringComparison.OrdinalIgnoreCase))
+            SeedArknightsNews(game);
+        return game;
+    }
+
+    /// <summary>Arknights has no discoverable news API; seed its latest official posts instead.</summary>
+    private static void SeedArknightsNews(GameDefinition game)
+    {
+        game.Home.News = new List<NewsItem>
+        {
+            new() { Text = "NEW STORY COLLECTION EVENT: BOLÍVAR DIAGNOSED", Date = "12/13", Tab = "Events", Url = "https://www.arknights.global/news/5338" },
+            new() { Text = "[ARKNIGHTS X MY LITTLE PONY] FRIENDSHIP SIGN-IN COLLAB EVENT OPEN", Date = "12/10", Tab = "Events", Url = "https://www.arknights.global/news/5332" },
+            new() { Text = "CONTINGENCY CONTRACT: SEASON #5 BATTLEPLAN OBLITERATION OPEN", Date = "12/07", Tab = "Events", Url = "https://www.arknights.global/news/5299" },
+            new() { Text = "December 17, 2026, 04:00-08:00 (UTC-7) MAINTENANCE", Date = "12/17", Tab = "Notices", Url = "https://ark-us-static-online.yo-star.com/announce/Android/announcement/1693.html" },
+            new() { Text = "[ARKNIGHTS X MONSTER HUNTER] SIDESTORY: A FLURRY TO THE FLAME RERUN", Date = "11/26", Tab = "Events", Url = "https://www.arknights.global/news" },
+            new() { Text = "POSITIONAL FOOTBALL CHAMPIONSHIP LIMITED-TIME EVENT OPEN", Date = "11/19", Tab = "Events", Url = "https://www.arknights.global/news" },
+            new() { Text = "Latest Arknights news from the official site", Date = "", Tab = "News", Url = "https://www.arknights.global/news" },
+        };
     }
 
     private static LaunchOption? MakeSteamOption(GameSignature sig, DetectedInstall install)
