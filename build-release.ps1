@@ -1,10 +1,11 @@
 <#
 .SYNOPSIS
-    Build the Nexus v1.0.0 release: self-contained publish + Inno Setup installer.
+    Build the Nexus release: self-contained publish + Inno Setup installer.
 
 .DESCRIPTION
     Publishes Nexus for win-x64 (self-contained, no .NET runtime needed by users),
-    then compiles installer\Nexus.iss into dist\NexusSetup-1.0.0.exe.
+    compiles installer\Nexus.iss into dist\NexusSetup-<version>.exe, and writes
+    its .sha256 sidecar (the in-app updater verifies against it).
     Requires the .NET 8 SDK and Inno Setup 6 (ISCC.exe on PATH or in a standard
     install location).
 
@@ -37,4 +38,8 @@ if (-not $iscc) { throw 'ISCC.exe not found. Install Inno Setup 6: winget instal
 & $iscc 'installer\Nexus.iss'
 if ($LASTEXITCODE -ne 0) { throw 'Inno Setup compile failed' }
 
-Write-Host "Done: $root\dist\NexusSetup-1.0.0.exe"
+$version = (Select-String -Path 'installer\Nexus.iss' -Pattern '#define MyAppVersion "([^"]+)"').Matches[0].Groups[1].Value
+$setup = "$root\dist\NexusSetup-$version.exe"
+$hash = (Get-FileHash $setup -Algorithm SHA256).Hash.ToLowerInvariant()
+"$hash  NexusSetup-$version.exe" | Set-Content "$setup.sha256" -Encoding ascii -NoNewline
+Write-Host "Done: $setup (+ .sha256)"

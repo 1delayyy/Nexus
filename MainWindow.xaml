@@ -690,6 +690,13 @@
                                               Foreground="{StaticResource TextPrimaryBrush}" FontSize="12" VerticalAlignment="Center"
                                               IsChecked="{Binding InstalledOnly, Mode=TwoWay}"
                                               ToolTip="Hide catalogue games that aren't installed on this PC"/>
+                                    <TextBlock FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,14,0,0">
+                                        <Run Text="Nexus v"/><Run Text="{Binding CurrentVersion, Mode=OneWay}"/>
+                                    </TextBlock>
+                                    <Button Content="Check for updates" Command="{Binding CheckForUpdatesCommand}"
+                                            Style="{StaticResource PillButton}" HorizontalAlignment="Left" Margin="0,8,0,0"
+                                            IsEnabled="{Binding CanCheckForUpdates}"/>
+                                    <TextBlock Text="{Binding UpdateStatus}" FontSize="12" Foreground="White" Margin="0,8,0,0" TextWrapping="Wrap"/>
                                 </StackPanel>
                             </Border>
 

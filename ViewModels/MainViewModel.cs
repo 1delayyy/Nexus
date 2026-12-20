@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using System.Diagnostics;
 using System.IO;
+using System.Reflection;
 using System.Windows.Threading;
 using Nexus.Models;
 using Nexus.Services;
@@ -37,6 +38,7 @@ public class MainViewModel : ViewModelBase
         OpenTopUpInBrowserCommand = new RelayCommand(OpenTopUpInBrowser);
         SettingsCommand = new RelayCommand(() => IsSettingsOpen = !IsSettingsOpen);
         CloseSettingsCommand = new RelayCommand(() => IsSettingsOpen = false);
+        CheckForUpdatesCommand = new RelayCommand(async () => await CheckForUpdatesAsync());
 
         _pollTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(3) };
         _pollTimer.Tick += (_, _) => RefreshAll();
@@ -99,6 +101,56 @@ public class MainViewModel : ViewModelBase
 
     public string Title => "NEXUS";
     public string Subtitle => "Your gacha library, one click away.";
+
+    /// <summary>This build's version (e.g. "1.0.0"), from the assembly metadata.</summary>
+    public string CurrentVersion =>
+        Assembly.GetExecutingAssembly()
+            .GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion
+        ?? "1.0.0";
+
+    // ----- Nexus self-updater -----
+    public RelayCommand CheckForUpdatesCommand { get; }
+
+    private bool _isCheckingForUpdates;
+    public bool IsCheckingForUpdates
+    {
+        get => _isCheckingForUpdates;
+        set { if (SetField(ref _isCheckingForUpdates, value)) OnPropertyChanged(nameof(CanCheckForUpdates)); }
+    }
+    public bool CanCheckForUpdates => !IsCheckingForUpdates;
+
+    private string _updateStatus = "";
+    public string UpdateStatus
+    {
+        get => _updateStatus;
+        set => SetField(ref _updateStatus, value);
+    }
+
+    private async Task CheckForUpdatesAsync()
+    {
+        if (IsCheckingForUpdates) return;
+        IsCheckingForUpdates = true;
+        UpdateStatus = "Checking for updates…";
+        try
+        {
+            var info = await UpdateService.CheckAsync(CurrentVersion);
+            if (info is null)
+            {
+                UpdateStatus = $"You're on the latest version (v{CurrentVersion}).";
+                return;
+            }
+            UpdateStatus = $"Nexus v{info.Version} is available — downloading…";
+            var progress = new Progress<double>(pct => UpdateStatus = $"Downloading Nexus v{info.Version}… {pct:0}%");
+            string installer = await UpdateService.DownloadAsync(info, progress);
+            UpdateStatus = $"Installing Nexus v{info.Version}…";
+            UpdateService.Install(installer);
+        }
+        catch (Exception ex)
+        {
+            UpdateStatus = $"Update check failed: {ex.Message}";
+        }
+        finally { IsCheckingForUpdates = false; }
+    }
 
     private string _statusMessage = "";
     public string StatusMessage
