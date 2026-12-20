@@ -277,6 +277,10 @@ public class GameCardViewModel : ViewModelBase
     public LaunchOption SelectedOption => _game.GetOption(_setting.SelectedOption)
         ?? new LaunchOption { Id = "", Label = "Not installed", Mode = LaunchMode.Exe };
     public string OptionLabel => SelectedOption.Label;
+    public bool IsHdrOption => SelectedOption.HdrEnabled;
+    public string HdrNote => SelectedOption.HdrEnabled
+        ? "Native HDR: Nexus sets the hidden WINDOWS_HDR_ON registry key to 1 before launching, then starts the game directly. Requires an HDR-capable display with Windows HDR turned on."
+        : "";
 
     /// <summary>Bindable install id (settings dropdown) — picking one persists it.</summary>
     public string? SelectedOptionId
@@ -457,6 +461,8 @@ public class GameCardViewModel : ViewModelBase
         OnPropertyChanged(nameof(SelectedOption));
         OnPropertyChanged(nameof(SelectedOptionId));
         OnPropertyChanged(nameof(OptionLabel));
+        OnPropertyChanged(nameof(IsHdrOption));
+        OnPropertyChanged(nameof(HdrNote));
         OnPropertyChanged(nameof(IsSteamOption));
         OnPropertyChanged(nameof(InstallStatusText));
         OnPropertyChanged(nameof(PrimaryActionText));

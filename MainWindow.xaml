@@ -510,6 +510,9 @@
                                         </ItemsControl.ItemTemplate>
                                     </ItemsControl>
                                 </StackPanel>
+                                    <TextBlock Text="{Binding SelectedGame.HdrNote}" FontSize="11" Foreground="#D8DEEB"
+                                               TextWrapping="Wrap" Margin="4,0,0,6"
+                                               Visibility="{Binding SelectedGame.IsHdrOption, Converter={StaticResource BoolToVis}}"/>
                                     <TextBlock Text="LAUNCH MODE" FontSize="11" FontWeight="SemiBold" Foreground="#8A93A6" Margin="4,8,0,6"/>
                                     <StackPanel Orientation="Horizontal">
                                         <Button Content="Smart (auto)" Style="{StaticResource PillButton}" Margin="0,0,6,0"
@@ -723,6 +726,9 @@
                                                             <DataTemplate><TextBlock Text="{Binding Label}" VerticalAlignment="Center"/></DataTemplate>
                                                         </ComboBox.ItemTemplate>
                                                     </ComboBox>
+                                                    <TextBlock Text="{Binding HdrNote}" FontSize="11" Foreground="#D8DEEB"
+                                                               TextWrapping="Wrap" Margin="0,10,0,0"
+                                                               Visibility="{Binding IsHdrOption, Converter={StaticResource BoolToVis}}"/>
                                                     <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
                                                         <CheckBox Content="Focus game when already running"
                                                                   Foreground="{StaticResource TextPrimaryBrush}"

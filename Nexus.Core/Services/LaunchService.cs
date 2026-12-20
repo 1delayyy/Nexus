@@ -187,6 +187,38 @@ public class LaunchService
         }
     }
 
+    /// <summary>
+    /// Set the game's hidden native-HDR switch (HKCU DWORD = 1) via reg.exe,
+    /// mirroring the standalone HDR launch script. Failure is non-fatal:
+    /// the game still launches, just without the HDR flag.
+    /// </summary>
+    private static void EnableHdr(LaunchOption option, Action<string> report)
+    {
+        if (string.IsNullOrWhiteSpace(option.HdrRegistryKey) || string.IsNullOrWhiteSpace(option.HdrRegistryValue))
+            return;
+        try
+        {
+            var psi = new ProcessStartInfo("reg", $"add \"HKCU\\{option.HdrRegistryKey}\" /v {option.HdrRegistryValue} /t REG_DWORD /d 1 /f")
+            {
+                UseShellExecute = false,
+                CreateNoWindow = true,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+            };
+            using var proc = Process.Start(psi);
+            if (proc is null) return;
+            proc.WaitForExit(10000);
+            if (proc.ExitCode == 0)
+                report($"Native HDR enabled (registry key set) — launching with HDR…");
+            else
+                report($"Could not set the HDR registry key (reg.exe exit {proc.ExitCode}); launching anyway…");
+        }
+        catch (Exception ex)
+        {
+            report($"Could not set the HDR registry key: {ex.Message}");
+        }
+    }
+
     public async Task<LaunchResult> LaunchAsync(
         GameDefinition game,
         GameUserSetting setting,
@@ -209,6 +241,19 @@ public class LaunchService
 
         try
         {
+            // Native-HDR option: set the game's hidden HDR registry switch
+            // first, then launch the game exe directly (same as the HDR bat).
+            if (option.HdrEnabled)
+            {
+                EnableHdr(option, report);
+                if (!option.HasDirectExe)
+                {
+                    report($"{game.Name} HDR option has no game executable configured.");
+                    return LaunchResult.Failed;
+                }
+                return await LaunchDirectAsync(option, game, report, ct, allowFallback: false);
+            }
+
             if (option.IsSteam)
                 return await LaunchSteamAsync(option, game, report, ct);
 

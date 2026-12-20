@@ -54,6 +54,18 @@ public class LaunchOption
     [JsonPropertyName("launcherProcessNames")]
     public List<string> LauncherProcessNames { get; set; } = new();
 
+    /// <summary>When true, Nexus sets HdrRegistryValue under HdrRegistryKey (HKCU) to 1 before launching, then starts the game directly.</summary>
+    [JsonPropertyName("hdrEnabled")]
+    public bool HdrEnabled { get; set; }
+
+    /// <summary>HKCU subkey for the native-HDR switch (e.g. SOFTWARE\miHoYo\Genshin Impact).</summary>
+    [JsonPropertyName("hdrRegistryKey")]
+    public string? HdrRegistryKey { get; set; }
+
+    /// <summary>Value name for the native-HDR switch (e.g. WINDOWS_HDR_ON_h3132281285).</summary>
+    [JsonPropertyName("hdrRegistryValue")]
+    public string? HdrRegistryValue { get; set; }
+
     // --- Steam mode ---
     [JsonPropertyName("steamAppId")]
     public int? SteamAppId { get; set; }

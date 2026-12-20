@@ -320,6 +320,19 @@ public class ConfigService
                     LauncherExe = null,
                     WatchProcesses = { "GenshinImpact" },
                 },
+                new LaunchOption
+                {
+                    Id = "hdr",
+                    Label = "HDR (native)",
+                    Mode = LaunchMode.Exe,
+                    GameExe = @"D:\games\Genshin Impact game\GenshinImpact.exe",
+                    WorkingDir = @"D:\games\Genshin Impact game",
+                    LauncherExe = null,
+                    HdrEnabled = true,
+                    HdrRegistryKey = @"SOFTWARE\miHoYo\Genshin Impact",
+                    HdrRegistryValue = "WINDOWS_HDR_ON_h3132281285",
+                    WatchProcesses = { "GenshinImpact" },
+                },
             },
         });
 
