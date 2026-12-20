@@ -279,7 +279,9 @@ public class GameCardViewModel : ViewModelBase
     public string OptionLabel => SelectedOption.Label;
     public bool IsHdrOption => SelectedOption.HdrEnabled;
     public string HdrNote => SelectedOption.HdrEnabled
-        ? "Native HDR: Nexus sets the hidden WINDOWS_HDR_ON registry key to 1 before launching, then starts the game directly. Requires an HDR-capable display with Windows HDR turned on."
+        ? !string.IsNullOrWhiteSpace(SelectedOption.HdrDescription)
+            ? SelectedOption.HdrDescription
+            : "Native HDR: Nexus sets the hidden WINDOWS_HDR_ON registry key to 1 before launching, then starts the game directly. Requires an HDR-capable display with Windows HDR turned on."
         : "";
 
     /// <summary>Bindable install id (settings dropdown) — picking one persists it.</summary>

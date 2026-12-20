@@ -148,9 +148,83 @@ public class ConfigService
             changed = true;
         }
 
+        if (EnsureHdrOptions()) changed = true;
+
         if (changed) Save();
         return (detected.Count, changed);
     }
+
+    /// <summary>
+    /// Add "HDR (native)" twins for detected installs that have a verified
+    /// HDR switch: Wuthering Waves (bUseHDRDisplayOutput in
+    /// GameUserSettings.ini) and Neverness to Everness (RendererSettings
+    /// HDR entries in Engine.ini). Genshin's HDR option is seeded in
+    /// BuildDefaults. Idempotent — existing HDR twins are left alone.
+    /// </summary>
+    private bool EnsureHdrOptions()
+    {
+        bool changed = false;
+        foreach (var game in Config.Games)
+        {
+            if (string.Equals(game.Id, "wuthering", StringComparison.OrdinalIgnoreCase))
+            {
+                if (game.Options.Any(o => string.Equals(o.Id, "hdr", StringComparison.OrdinalIgnoreCase))) continue;
+                var baseOption = game.Options.FirstOrDefault(o => o.Mode == LaunchMode.Exe
+                    && !string.IsNullOrWhiteSpace(o.WorkingDir)
+                    && o.WorkingDir.Contains("Wuthering Waves", StringComparison.OrdinalIgnoreCase));
+                if (baseOption is null) continue;
+                var twin = CloneOption(baseOption, "hdr", "HDR (native)");
+                twin.HdrEnabled = true;
+                twin.HdrIniPath = Path.Combine(baseOption.WorkingDir!, "Client", "Saved", "Config", "WindowsNoEditor", "GameUserSettings.ini");
+                twin.HdrIniEntries = new List<string> { "[/Script/Engine.GameUserSettings]|bUseHDRDisplayOutput=True" };
+                twin.HdrDescription = "Native HDR: Nexus sets bUseHDRDisplayOutput=True in GameUserSettings.ini before launching (the game may reset it on exit, so this is re-applied every launch). Requires an HDR-capable display with Windows HDR turned on. UI may look washed out and brightness is capped at ~140 nits.";
+                game.Options.Add(twin);
+                changed = true;
+            }
+            else if (string.Equals(game.Id, "nte", StringComparison.OrdinalIgnoreCase))
+            {
+                foreach (var baseOption in game.Options.Where(o => o.Mode == LaunchMode.Exe && !string.IsNullOrWhiteSpace(o.WorkingDir)).ToList())
+                {
+                    bool isSteam = baseOption.WorkingDir!.Contains(@"\steamapps\common\", StringComparison.OrdinalIgnoreCase);
+                    string id = isSteam ? "hdr-steam" : "hdr";
+                    if (game.Options.Any(o => string.Equals(o.Id, id, StringComparison.OrdinalIgnoreCase))) continue;
+                    var twin = CloneOption(baseOption, id, isSteam ? "HDR (native) — Steam" : "HDR (native)");
+                    twin.HdrEnabled = true;
+                    twin.HdrIniPath = isSteam
+                        ? @"{LocalAppData}\HT\Saved_GlobalSteam\Config\Windows\Engine.ini"
+                        : @"{LocalAppData}\HT\Saved_Global\Config\Windows\Engine.ini";
+                    twin.HdrIniEntries = new List<string>
+                    {
+                        "[/Script/Engine.RendererSettings]|r.HDR.EnableHDROutput=1",
+                        "[/Script/Engine.RendererSettings]|r.HDR.UI.Level=1.0",
+                        "[/Script/Engine.RendererSettings]|r.HDR.Display.MaxLuminance=1000",
+                        "[/Script/Engine.RendererSettings]|r.HDR.Display.MidLuminance=18",
+                    };
+                    twin.HdrIniReadOnly = true;
+                    twin.HdrIniReplace = true;
+                    twin.HdrDescription = "Native HDR: Nexus writes Unreal HDR output settings into Engine.ini (backing up the original once) and marks it read-only so the game keeps them, then launches. Requires an HDR-capable display with Windows HDR turned on.";
+                    game.Options.Add(twin);
+                    changed = true;
+                }
+            }
+        }
+        return changed;
+    }
+
+    private static LaunchOption CloneOption(LaunchOption src, string id, string label) => new()
+    {
+        Id = id,
+        Label = label,
+        Mode = src.Mode,
+        GameExe = src.GameExe,
+        WorkingDir = src.WorkingDir,
+        GameArgs = src.GameArgs,
+        LauncherExe = src.LauncherExe,
+        LauncherArgs = src.LauncherArgs,
+        LauncherProcessNames = new List<string>(src.LauncherProcessNames),
+        SteamAppId = src.SteamAppId,
+        WatchProcesses = new List<string>(src.WatchProcesses),
+    };
 
     private static GameDefinition MakeCatalogueGame(GameSignature sig)
     {

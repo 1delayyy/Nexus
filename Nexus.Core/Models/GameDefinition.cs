@@ -66,6 +66,28 @@ public class LaunchOption
     [JsonPropertyName("hdrRegistryValue")]
     public string? HdrRegistryValue { get; set; }
 
+    /// <summary>Unreal-style ini file to edit before launching (e.g. ...\GameUserSettings.ini).
+    /// "{LocalAppData}" expands at launch. Mutually exclusive in practice with the registry switch.</summary>
+    [JsonPropertyName("hdrIniPath")]
+    public string? HdrIniPath { get; set; }
+
+    /// <summary>Entries to upsert into HdrIniPath, each "Section|Key=Value".</summary>
+    [JsonPropertyName("hdrIniEntries")]
+    public List<string> HdrIniEntries { get; set; } = new();
+
+    /// <summary>When true, the ini is marked read-only after writing so the game cannot rewrite it on launch.</summary>
+    [JsonPropertyName("hdrIniReadOnly")]
+    public bool HdrIniReadOnly { get; set; }
+
+    /// <summary>When true, replace the ini wholesale (its original content is encoded, e.g. NTE's
+    /// Engine.ini) instead of upserting into it. The original is backed up first.</summary>
+    [JsonPropertyName("hdrIniReplace")]
+    public bool HdrIniReplace { get; set; }
+
+    /// <summary>Short explanation shown in the Options menu / Settings when this option is selected.</summary>
+    [JsonPropertyName("hdrDescription")]
+    public string? HdrDescription { get; set; }
+
     // --- Steam mode ---
     [JsonPropertyName("steamAppId")]
     public int? SteamAppId { get; set; }

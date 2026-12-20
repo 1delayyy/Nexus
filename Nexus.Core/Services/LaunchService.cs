@@ -188,14 +188,20 @@ public class LaunchService
     }
 
     /// <summary>
-    /// Set the game's hidden native-HDR switch (HKCU DWORD = 1) via reg.exe,
-    /// mirroring the standalone HDR launch script. Failure is non-fatal:
-    /// the game still launches, just without the HDR flag.
+    /// Apply an HDR option's pre-launch switch: a hidden registry key
+    /// (Genshin) or ini entries (Wuthering Waves, NTE). Failure is
+    /// non-fatal: the game still launches, just without the HDR flag.
     /// </summary>
-    private static void EnableHdr(LaunchOption option, Action<string> report)
+    private static void EnableHdr(GameDefinition game, LaunchOption option, Action<string> report)
     {
-        if (string.IsNullOrWhiteSpace(option.HdrRegistryKey) || string.IsNullOrWhiteSpace(option.HdrRegistryValue))
-            return;
+        if (!string.IsNullOrWhiteSpace(option.HdrRegistryKey) && !string.IsNullOrWhiteSpace(option.HdrRegistryValue))
+            EnableHdrRegistry(option, report);
+        else if (!string.IsNullOrWhiteSpace(option.HdrIniPath) && option.HdrIniEntries.Count > 0)
+            EnableHdrIni(game, option, report);
+    }
+
+    private static void EnableHdrRegistry(LaunchOption option, Action<string> report)
+    {
         try
         {
             var psi = new ProcessStartInfo("reg", $"add \"HKCU\\{option.HdrRegistryKey}\" /v {option.HdrRegistryValue} /t REG_DWORD /d 1 /f")
@@ -217,6 +223,85 @@ public class LaunchService
         {
             report($"Could not set the HDR registry key: {ex.Message}");
         }
+    }
+
+    private static void EnableHdrIni(GameDefinition game, LaunchOption option, Action<string> report)
+    {
+        string path = option.HdrIniPath!.Replace("{LocalAppData}", Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData));
+        try
+        {
+            string? dir = Path.GetDirectoryName(path);
+            if (!string.IsNullOrWhiteSpace(dir)) Directory.CreateDirectory(dir);
+            if (File.Exists(path)) File.SetAttributes(path, File.GetAttributes(path) & ~FileAttributes.ReadOnly);
+            if (option.HdrIniReplace)
+            {
+                // Original content is encoded (NTE's Engine.ini); back it up
+                // once, before the first plaintext rewrite.
+                string existing = File.Exists(path) ? File.ReadAllText(path) : "";
+                if (!existing.Contains("[/Script/Engine.RendererSettings]"))
+                {
+                    if (File.Exists(path))
+                    {
+                        string backupDir = Path.Combine(
+                            Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
+                            "Nexus", "hdr-backups", game.Id, DateTime.Now.ToString("yyyyMMdd-HHmmss"));
+                        Directory.CreateDirectory(backupDir);
+                        File.Copy(path, Path.Combine(backupDir, Path.GetFileName(path)), overwrite: true);
+                    }
+                    var sb = new System.Text.StringBuilder();
+                    foreach (var group in option.HdrIniEntries.GroupBy(e => e.Split('|', 2)[0]))
+                    {
+                        sb.AppendLine(group.Key);
+                        foreach (var entry in group) sb.AppendLine(entry.Split('|', 2)[1]);
+                        sb.AppendLine();
+                    }
+                    File.WriteAllText(path, sb.ToString());
+                    report($"Native HDR enabled (Engine.ini written, original backed up) — launching with HDR…");
+                }
+            }
+            else
+            {
+                string text = File.Exists(path) ? File.ReadAllText(path) : "";
+                foreach (var entry in option.HdrIniEntries)
+                {
+                    var parts = entry.Split('|', 2);
+                    if (parts.Length == 2) text = UpsertIniEntry(text, parts[0], parts[1]);
+                }
+                File.WriteAllText(path, text);
+                report($"Native HDR enabled ({Path.GetFileName(path)} updated) — launching with HDR…");
+            }
+            if (option.HdrIniReadOnly) File.SetAttributes(path, File.GetAttributes(path) | FileAttributes.ReadOnly);
+        }
+        catch (Exception ex)
+        {
+            report($"Could not apply the HDR ini setting: {ex.Message}");
+        }
+    }
+
+    /// <summary>Set "key=value" inside "[section]" of an ini text, preserving all other lines.</summary>
+    private static string UpsertIniEntry(string text, string section, string keyValue)
+    {
+        string key = keyValue.Split('=')[0].Trim();
+        var lines = text.Replace("\r\n", "\n").Split('\n').ToList();
+        int sectionIdx = lines.FindIndex(l => string.Equals(l.Trim(), section, StringComparison.OrdinalIgnoreCase));
+        if (sectionIdx < 0)
+        {
+            lines.Add(section);
+            lines.Add(keyValue);
+            return string.Join("\r\n", lines);
+        }
+        for (int i = sectionIdx + 1; i < lines.Count; i++)
+        {
+            string trimmed = lines[i].Trim();
+            if (trimmed.StartsWith('[')) break;
+            if (trimmed.StartsWith(key + "=", StringComparison.OrdinalIgnoreCase))
+            {
+                lines[i] = keyValue;
+                return string.Join("\r\n", lines);
+            }
+        }
+        lines.Insert(sectionIdx + 1, keyValue);
+        return string.Join("\r\n", lines);
     }
 
     public async Task<LaunchResult> LaunchAsync(
@@ -241,18 +326,11 @@ public class LaunchService
 
         try
         {
-            // Native-HDR option: set the game's hidden HDR registry switch
-            // first, then launch the game exe directly (same as the HDR bat).
+            // HDR option: apply its pre-launch switch (registry key or ini
+            // edit), then launch through the normal path below — direct,
+            // hidden launcher, or Steam, exactly as the base option does.
             if (option.HdrEnabled)
-            {
-                EnableHdr(option, report);
-                if (!option.HasDirectExe)
-                {
-                    report($"{game.Name} HDR option has no game executable configured.");
-                    return LaunchResult.Failed;
-                }
-                return await LaunchDirectAsync(option, game, report, ct, allowFallback: false);
-            }
+                EnableHdr(game, option, report);
 
             if (option.IsSteam)
                 return await LaunchSteamAsync(option, game, report, ct);
