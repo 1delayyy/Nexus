@@ -288,10 +288,12 @@ public class LaunchService
         LaunchOption option, GameDefinition game, Action<string> report, CancellationToken ct, bool allowFallback)
     {
         report($"Starting {game.Name} directly…");
+        // UseShellExecute=true so elevation-required exes (e.g. Genshin's)
+        // get a UAC prompt instead of Process.Start throwing 740.
         var psi = new ProcessStartInfo(option.GameExe!)
         {
             WorkingDirectory = ResolveWorkDir(option),
-            UseShellExecute = false,
+            UseShellExecute = true,
         };
         if (!string.IsNullOrWhiteSpace(option.GameArgs)) psi.Arguments = option.GameArgs;
 
