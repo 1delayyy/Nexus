@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <PropertyGroup>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RootNamespace>Nexus.Web</RootNamespace>
+    <AssemblyName>Nexus.Web</AssemblyName>
+    <Version>1.0.0</Version>
+    <Authors>Owen</Authors>
+    <Product>Nexus Game Launcher (Web)</Product>
+    <Description>Localhost web front end for Nexus: detection, harvested art and launching via Nexus.Core.</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Nexus.Core\Nexus.Core.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Serve the web UI from the published folder too, not just `dotnet run`. -->
+    <Content Update="wwwroot\**\*" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+</Project>

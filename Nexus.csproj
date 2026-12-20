@@ -1,0 +1,39 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <UseWPF>true</UseWPF>
+    <AssemblyName>Nexus</AssemblyName>
+    <RootNamespace>Nexus</RootNamespace>
+    <ApplicationIcon>Assets\nexus.ico</ApplicationIcon>
+    <Version>1.0.0</Version>
+    <Authors>Owen</Authors>
+    <Product>Nexus Game Launcher</Product>
+    <Description>A unified launcher for your gacha library.</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Sibling projects live under this folder but build independently. -->
+    <Compile Remove="Nexus.Core\**" />
+    <Compile Remove="Nexus.Web\**" />
+    <None Remove="Nexus.Core\**" />
+    <None Remove="Nexus.Web\**" />
+    <Content Remove="Nexus.Core\**" />
+    <Content Remove="Nexus.Web\**" />
+    <!-- Ship logos + splash art alongside the exe so relative asset paths resolve. -->
+    <Content Include="Assets\**\*" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Detection, asset-harvest and launch logic shared with Nexus.Web. -->
+    <ProjectReference Include="Nexus.Core\Nexus.Core.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.3967.49" />
+  </ItemGroup>
+
+</Project>

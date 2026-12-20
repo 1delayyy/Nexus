@@ -1,0 +1,412 @@
+using System.Diagnostics;
+using System.IO;
+using Nexus.Models;
+
+namespace Nexus.Services;
+
+public enum LaunchResult
+{
+    Started,
+    AlreadyRunning,
+    Failed,
+}
+
+/// <summary>Orchestrates launching a game: direct, hidden-launcher fallback, or via Steam.</summary>
+public class LaunchService
+{
+    private const int SettleMs = 12000;        // wait for a direct launch to prove itself
+    private const int StabilityMs = 2500;      // confirm the game stays alive
+    private const int PollStepMs = 500;
+    private const int LauncherWindowWaitMs = 12000;
+
+    public LaunchService() { }
+
+    /// <summary>Is any of the option's watched game processes currently running?</summary>
+    public static bool IsRunning(LaunchOption option, out int pid)
+    {
+        pid = 0;
+        foreach (var name in option.WatchProcesses)
+        {
+            var procs = Process.GetProcessesByName(name);
+            if (procs.Length > 0)
+            {
+                pid = procs[0].Id;
+                foreach (var p in procs) p.Dispose();
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /// <summary>All process names the launcher may run under (exe name plus configured aliases).</summary>
+    private static IEnumerable<string> LauncherProcessNames(LaunchOption option)
+    {
+        if (!string.IsNullOrWhiteSpace(option.LauncherExe))
+            yield return Path.GetFileNameWithoutExtension(option.LauncherExe);
+        foreach (var n in option.LauncherProcessNames)
+            if (!string.IsNullOrWhiteSpace(n)) yield return n;
+    }
+
+    /// <summary>Is the option's official launcher process currently running?</summary>
+    public static bool IsLauncherRunning(LaunchOption option)
+    {
+        try
+        {
+            foreach (var name in LauncherProcessNames(option))
+            {
+                var procs = Process.GetProcessesByName(name);
+                if (procs.Length > 0)
+                {
+                    foreach (var p in procs) p.Dispose();
+                    return true;
+                }
+            }
+            return false;
+        }
+        catch { return false; }
+    }
+
+    /// <summary>Combined CPU time of all running launcher processes, or null if none are running.</summary>
+    public static TimeSpan? TryGetLauncherCpu(LaunchOption option)
+    {
+        try
+        {
+            TimeSpan total = TimeSpan.Zero;
+            bool any = false;
+            foreach (var name in LauncherProcessNames(option))
+            {
+                var procs = Process.GetProcessesByName(name);
+                if (procs.Length == 0) continue;
+                any = true;
+                foreach (var p in procs)
+                {
+                    try { total += p.TotalProcessorTime; } catch { }
+                    p.Dispose();
+                }
+            }
+            return any ? total : null;
+        }
+        catch { return null; }
+    }
+
+    /// <summary>Installed version string from config.ini game_version= next to the game exe, if present.</summary>
+    public static string? TryReadInstalledVersion(LaunchOption option)
+    {
+        try
+        {
+            string? dir = !string.IsNullOrWhiteSpace(option.WorkingDir) && Directory.Exists(option.WorkingDir)
+                ? option.WorkingDir
+                : option.GameExe is not null ? Path.GetDirectoryName(option.GameExe) : null;
+            var ini = dir is not null ? Path.Combine(dir, "config.ini") : null;
+            if (ini is null || !File.Exists(ini)) return null;
+            foreach (var line in File.ReadLines(ini))
+            {
+                if (line.TrimStart().StartsWith("game_version=", StringComparison.OrdinalIgnoreCase))
+                    return line.Split('=', 2)[1].Trim();
+            }
+        }
+        catch { /* no version info */ }
+        return null;
+    }
+
+    /// <summary>
+    /// Open the official launcher (visible) so the user can see patch
+    /// downloads/checks in it, or the Steam page for Steam installs.
+    /// </summary>
+    public Task<LaunchResult> CheckForUpdatesAsync(
+        GameDefinition game, GameUserSetting setting, Action<string> report, CancellationToken ct = default)
+    {
+        var option = game.GetOption(setting.SelectedOption);
+        if (option is null)
+        {
+            report($"No install is configured for {game.Name}.");
+            return Task.FromResult(LaunchResult.Failed);
+        }
+        if (option.IsSteam)
+        {
+            try
+            {
+                report($"Opening {game.Name} in Steam — use its Library to check for updates…");
+                Process.Start(new ProcessStartInfo($"steam://store/{option.SteamAppId}") { UseShellExecute = true });
+                return Task.FromResult(LaunchResult.Started);
+            }
+            catch (Exception ex)
+            {
+                report($"Could not open Steam: {ex.Message}");
+                return Task.FromResult(LaunchResult.Failed);
+            }
+        }
+        if (!option.HasLauncher)
+        {
+            report($"{game.Name} has no official launcher configured — use the Install button instead.");
+            return Task.FromResult(LaunchResult.Failed);
+        }
+        if (!File.Exists(option.LauncherExe))
+        {
+            report($"The {game.Name} launcher was not found at {option.LauncherExe} — use the Install button instead.");
+            return Task.FromResult(LaunchResult.Failed);
+        }
+        try
+        {
+            report($"Opening the official {game.Name} launcher — watch for update downloads there…");
+            // UseShellExecute=true so Windows shows the UAC prompt for
+            // launchers that require elevation (e.g. Netmarble) instead of
+            // Process.Start throwing Win32Exception 740.
+            var psi = new ProcessStartInfo(option.LauncherExe!)
+            {
+                WorkingDirectory = Path.GetDirectoryName(option.LauncherExe)!,
+                UseShellExecute = true,
+            };
+            if (!string.IsNullOrWhiteSpace(option.LauncherArgs)) psi.Arguments = option.LauncherArgs;
+            Process.Start(psi);
+            return Task.FromResult(LaunchResult.Started);
+        }
+        catch (Exception ex)
+        {
+            report($"Could not start the {game.Name} launcher: {ex.Message}");
+            return Task.FromResult(LaunchResult.Failed);
+        }
+    }
+
+    /// <summary>Bring the running game's window to the foreground.</summary>
+    public static void FocusGame(LaunchOption option)
+    {
+        foreach (var name in option.WatchProcesses)
+        {
+            var procs = Process.GetProcessesByName(name);
+            if (procs.Length == 0) continue;
+            foreach (var p in procs)
+            {
+                var hwnd = NativeMethods.GetMainWindowProcess((uint)p.Id);
+                if (hwnd != IntPtr.Zero)
+                {
+                    NativeMethods.FocusWindow(hwnd);
+                    return;
+                }
+            }
+        }
+    }
+
+    public async Task<LaunchResult> LaunchAsync(
+        GameDefinition game,
+        GameUserSetting setting,
+        Action<string> report,
+        CancellationToken ct = default)
+    {
+        var option = game.GetOption(setting.SelectedOption);
+        if (option is null)
+        {
+            report($"No launch option is configured for {game.Name}.");
+            return LaunchResult.Failed;
+        }
+
+        if (IsRunning(option, out int existingPid))
+        {
+            report($"{game.Name} is already running.");
+            if (setting.FocusWhenRunning) FocusGame(option);
+            return LaunchResult.AlreadyRunning;
+        }
+
+        try
+        {
+            if (option.IsSteam)
+                return await LaunchSteamAsync(option, game, report, ct);
+
+            var strategy = setting.Strategy;
+
+            // No direct exe available -> must use the launcher.
+            if (!option.HasDirectExe)
+                return await LaunchHiddenAsync(option, game, report, ct);
+
+            if (strategy == LaunchStrategy.Hidden)
+                return await LaunchHiddenAsync(option, game, report, ct);
+
+            if (strategy == LaunchStrategy.Direct)
+                return await LaunchDirectAsync(option, game, report, ct, allowFallback: false);
+
+            // Auto: try direct, fall back to the hidden launcher.
+            return await LaunchDirectAsync(option, game, report, ct, allowFallback: option.HasLauncher);
+        }
+        catch (OperationCanceledException)
+        {
+            report("Launch cancelled.");
+            return LaunchResult.Failed;
+        }
+        catch (Exception ex)
+        {
+            report($"Launch failed: {ex.Message}");
+            return LaunchResult.Failed;
+        }
+    }
+
+    private async Task<LaunchResult> LaunchDirectAsync(
+        LaunchOption option, GameDefinition game, Action<string> report, CancellationToken ct, bool allowFallback)
+    {
+        report($"Starting {game.Name} directly…");
+        var psi = new ProcessStartInfo(option.GameExe!)
+        {
+            WorkingDirectory = ResolveWorkDir(option),
+            UseShellExecute = false,
+        };
+        if (!string.IsNullOrWhiteSpace(option.GameArgs)) psi.Arguments = option.GameArgs;
+
+        Process? proc = null;
+        try { proc = Process.Start(psi); }
+        catch (Exception ex)
+        {
+            report($"Could not start the game executable: {ex.Message}");
+            if (allowFallback) return await LaunchHiddenAsync(option, game, report, ct);
+            return LaunchResult.Failed;
+        }
+
+        int pid = await WaitForGameAsync(option, SettleMs, ct);
+        if (pid != 0)
+        {
+            // Give it a moment to make sure it isn't an immediate crash-exit.
+            await Task.Delay(StabilityMs, ct);
+            if (IsRunning(option, out _))
+            {
+                report($"{game.Name} is running.");
+                return LaunchResult.Started;
+            }
+            report($"{game.Name} closed unexpectedly during start-up.");
+        }
+        else
+        {
+            report("Direct launch did not start the game.");
+        }
+
+        if (allowFallback)
+            return await LaunchHiddenAsync(option, game, report, ct);
+        return LaunchResult.Failed;
+    }
+
+    private Task<LaunchResult> LaunchHiddenAsync(
+        LaunchOption option, GameDefinition game, Action<string> report, CancellationToken ct)
+    {
+        if (!option.HasLauncher)
+        {
+            report("No official launcher is configured for this install, and the direct launch failed.");
+            return Task.FromResult(LaunchResult.Failed);
+        }
+
+        report($"Starting the official {game.Name} launcher in the background…");
+        // UseShellExecute=true so elevation-required launchers (e.g. Netmarble)
+        // get a UAC prompt instead of Process.Start throwing 740.
+        var psi = new ProcessStartInfo(option.LauncherExe!)
+        {
+            WorkingDirectory = Path.GetDirectoryName(option.LauncherExe)!,
+            UseShellExecute = true,
+        };
+        if (!string.IsNullOrWhiteSpace(option.LauncherArgs)) psi.Arguments = option.LauncherArgs;
+
+        Process launcher;
+        try { launcher = Process.Start(psi)!; }
+        catch (Exception ex)
+        {
+            report($"Could not start the launcher: {ex.Message}");
+            return Task.FromResult(LaunchResult.Failed);
+        }
+
+        // Wait for the launcher to create its main window, then get it out of the way.
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                int waited = 0;
+                IntPtr hwnd = IntPtr.Zero;
+                while (waited < LauncherWindowWaitMs)
+                {
+                    try { launcher.Refresh(); } catch { }
+                    hwnd = NativeMethods.GetMainWindowProcess((uint)launcher.Id);
+                    if (hwnd != IntPtr.Zero) break;
+                    await Task.Delay(PollStepMs);
+                    waited += PollStepMs;
+                }
+                if (hwnd != IntPtr.Zero)
+                    NativeMethods.MinimizeProcessWindows((uint)launcher.Id);
+            }
+            catch { /* best effort */ }
+        }, ct);
+
+        // Kick off a background watcher so the UI can flip to "running" when the game appears.
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                int pid = await WaitForGameAsync(option, Timeout.Infinite, CancellationToken.None);
+                if (pid != 0) report($"{game.Name} is running.");
+            }
+            catch { }
+        }, ct);
+
+        report($"{game.Name} launcher is running in the background — the game will open once it's ready.");
+        return Task.FromResult(LaunchResult.Started);
+    }
+
+    private Task<LaunchResult> LaunchSteamAsync(
+        LaunchOption option, GameDefinition game, Action<string> report, CancellationToken ct)
+    {
+        if (!option.SteamAppId.HasValue)
+        {
+            report("This option has no Steam app id configured.");
+            return Task.FromResult(LaunchResult.Failed);
+        }
+
+        report($"Launching {game.Name} through Steam…");
+        try
+        {
+            Process.Start(new ProcessStartInfo($"steam://rungameid/{option.SteamAppId.Value}")
+            {
+                UseShellExecute = true,
+            });
+        }
+        catch (Exception ex)
+        {
+            report($"Could not reach Steam: {ex.Message}");
+            return Task.FromResult(LaunchResult.Failed);
+        }
+
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                int pid = await WaitForGameAsync(option, Timeout.Infinite, CancellationToken.None);
+                if (pid != 0) report($"{game.Name} is running.");
+            }
+            catch { }
+        }, ct);
+
+        return Task.FromResult(LaunchResult.Started);
+    }
+
+    private static async Task<int> WaitForGameAsync(LaunchOption option, int timeoutMs, CancellationToken ct)
+    {
+        int elapsed = 0;
+        while (elapsed < timeoutMs && !ct.IsCancellationRequested)
+        {
+            foreach (var name in option.WatchProcesses)
+            {
+                var procs = Process.GetProcessesByName(name);
+                if (procs.Length > 0)
+                {
+                    int pid = procs[0].Id;
+                    foreach (var p in procs) p.Dispose();
+                    return pid;
+                }
+            }
+            await Task.Delay(PollStepMs, ct);
+            elapsed += PollStepMs;
+        }
+        return 0;
+    }
+
+    private static string ResolveWorkDir(LaunchOption option)
+    {
+        if (!string.IsNullOrWhiteSpace(option.WorkingDir) && Directory.Exists(option.WorkingDir))
+            return option.WorkingDir!;
+        if (!string.IsNullOrWhiteSpace(option.GameExe))
+            return Path.GetDirectoryName(option.GameExe!) ?? Environment.CurrentDirectory;
+        return Environment.CurrentDirectory;
+    }
+}

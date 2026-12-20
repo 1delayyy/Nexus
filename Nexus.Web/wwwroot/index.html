@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Nexus</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div id="app">
+  <aside id="sidebar">
+    <div class="brand" title="Nexus">N</div>
+    <nav id="games"></nav>
+    <button id="rescan" class="icon-btn" title="Rescan launchers">&#8635;</button>
+    <button id="settingsBtn" class="icon-btn" title="Settings">&#9881;</button>
+  </aside>
+
+  <main id="stage">
+    <div id="hero"></div>
+    <div id="scrim"></div>
+    <div id="content"></div>
+    <div id="status" hidden></div>
+  </main>
+</div>
+
+<aside id="settings" hidden>
+  <div class="settings-head">
+    <h2>Settings</h2>
+    <button id="closeSettings" class="icon-btn">&#10005;</button>
+  </div>
+  <p class="section-label">Library</p>
+  <p id="scanStatus">Auto-detects installed gacha launchers and pulls their icons and splash art into Nexus.</p>
+  <button id="rescan2" class="pill">Rescan launchers</button>
+  <p class="section-label">Downloads</p>
+  <label class="check"><input type="checkbox" id="limitEnabled"> Limit download speed</label>
+  <input type="range" id="limitSpeed" min="5" max="200" step="5" value="50">
+  <p id="limitLabel" class="muted"></p>
+  <p class="muted small">Caps bandwidth for downloads Nexus performs. Game patches are still handled by each game's official launcher.</p>
+</aside>
+
+<script src="app.js"></script>
+</body>
+</html>

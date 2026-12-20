@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RootNamespace>Nexus</RootNamespace>
+    <AssemblyName>Nexus.Core</AssemblyName>
+    <Version>1.0.0</Version>
+    <Authors>Owen</Authors>
+    <Product>Nexus Game Launcher</Product>
+    <Description>Shared detection, asset-harvest and launch logic for Nexus (WPF + Web).</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Icon extraction from launcher/game .exe resources (Windows only). -->
+    <PackageReference Include="System.Drawing.Common" Version="8.0.8" />
+  </ItemGroup>
+
+</Project>

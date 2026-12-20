@@ -1,0 +1,233 @@
+using System.Globalization;
+using System.Net;
+using System.Net.Http.Json;
+using System.Text.Json;
+using System.Text.RegularExpressions;
+using Nexus.Models;
+
+namespace Nexus.Services;
+
+/// <summary>
+/// Refreshes a game's news from the publisher's public feed, so the page
+/// stays current with each patch instead of relying on hand-curated data.
+/// Feeds: Steam's ISteamNews API (filtered to the game's own "Community
+/// Announcements") and HoYoverse's content API for Genshin Impact
+/// (Events / Updates / Info channels, matching the launcher's tabs).
+/// Games without a feed keep their curated news. A failed or empty fetch
+/// never wipes existing content.
+/// </summary>
+public static class NewsFeedService
+{
+    private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(6) };
+
+    /// <summary>Refresh news for every game with a known feed. Returns games updated.</summary>
+    public static async Task<int> RefreshAsync(ConfigService config, CancellationToken ct = default)
+    {
+        int updated = 0;
+        foreach (var game in config.Config.Games)
+        {
+            try
+            {
+                if (string.Equals(game.Id, "genshin", StringComparison.OrdinalIgnoreCase))
+                {
+                    var news = await FetchGenshinNewsAsync(ct);
+                    if (news.Count == 0) continue;
+                    game.Home.News = news;
+                    if (!game.Home.Tabs.Any(t => string.Equals(t, "Events", StringComparison.OrdinalIgnoreCase)))
+                        game.Home.Tabs.Insert(0, "Events");
+                    updated++;
+                    continue;
+                }
+                if (string.Equals(game.Id, "silverpalace", StringComparison.OrdinalIgnoreCase))
+                {
+                    var news = await FetchSilverPalaceNewsAsync(ct);
+                    if (news.Count == 0) continue;
+                    game.Home.News = news;
+                    game.Home.Tabs = new List<string> { "Events", "Bulletins" };
+                    updated++;
+                    continue;
+                }
+                if (string.Equals(game.Id, "nte", StringComparison.OrdinalIgnoreCase))
+                {
+                    var news = await FetchNteNewsAsync(ct);
+                    if (news.Count == 0) continue;
+                    game.Home.News = news;
+                    game.Home.Tabs = new List<string> { "News", "Notices", "Events" };
+                    updated++;
+                    continue;
+                }
+                var appId = game.Options.FirstOrDefault(o => o.SteamAppId.HasValue)?.SteamAppId;
+                if (!appId.HasValue) continue;
+                var steamNews = await FetchSteamNewsAsync(appId.Value, ct);
+                if (steamNews.Count == 0) continue;
+                game.Home.News = steamNews;
+                game.Home.Tabs = new List<string> { "News", "Notices", "Events" };
+                updated++;
+            }
+            catch { /* offline / API down — keep curated news */ }
+        }
+        if (updated > 0) config.Save();
+        return updated;
+    }
+
+    /// <summary>
+    /// Silver Palace's official news API (the site's /home/news_list).
+    /// type=events → Events tab, type=announcements → Bulletins tab.
+    /// </summary>
+    private static async Task<List<NewsItem>> FetchSilverPalaceNewsAsync(CancellationToken ct)
+    {
+        var result = new List<NewsItem>();
+        foreach (var (type, tab) in new[] { ("events", "Events"), ("announcements", "Bulletins") })
+        {
+            using var doc = await Http.GetFromJsonAsync<JsonDocument>(
+                "https://silverpalace.elementagames.com/server/index.php/home/news_list" +
+                $"?lang=en-us&type={type}&page=1&size=5", ct)
+                ?? throw new InvalidOperationException("Empty Silver Palace news response");
+            if (!doc.RootElement.TryGetProperty("data", out var data) ||
+                !data.TryGetProperty("list", out var items))
+                continue;
+            foreach (var item in items.EnumerateArray())
+            {
+                if (!item.TryGetProperty("title", out var titleEl) ||
+                    !item.TryGetProperty("id", out var idEl))
+                    continue;
+                string title = titleEl.GetString() ?? "";
+                if (string.IsNullOrWhiteSpace(title)) continue;
+                string date = "";
+                if (item.TryGetProperty("publish_date", out var dateEl) &&
+                    DateTime.TryParse(dateEl.GetString(), CultureInfo.InvariantCulture,
+                        DateTimeStyles.AssumeLocal, out var when))
+                    date = when.ToString("MM/dd", CultureInfo.InvariantCulture);
+                result.Add(new NewsItem
+                {
+                    Text = title,
+                    Date = date,
+                    Tab = tab,
+                    Url = $"https://silverpalace.elementagames.com/en-us/newsDetail?id={idEl.GetString()}",
+                });
+            }
+        }
+        return result;
+    }
+
+    /// <summary>
+    /// NTE's official news index is server-rendered HTML (index.html,
+    /// index1.html, …), 3 items per page, each with title/date/type.
+    /// Returns the 9 newest items, all under the single "News" tab.
+    /// </summary>
+    private static async Task<List<NewsItem>> FetchNteNewsAsync(CancellationToken ct)
+    {
+        var pattern = new Regex(
+            "<a[^>]+href=\"(/en/article/news/gamenews/[^\"]+)\"[^>]*>.*?" +
+            "<h2 class=\"title\">(.*?)</h2>.*?<p class=\"date\">([^<]+)</p><p class=\"type\">([^<]+)</p>",
+            RegexOptions.Singleline);
+        var result = new List<NewsItem>();
+        for (int page = 0; page < 3 && result.Count < 9; page++)
+        {
+            string file = page == 0 ? "index.html" : $"index{page}.html";
+            string html = await Http.GetStringAsync(
+                $"https://nte.perfectworld.com/en/article/news/gamenews/{file}", ct);
+            foreach (Match m in pattern.Matches(html))
+            {
+                string date = "";
+                if (DateTime.TryParse(m.Groups[3].Value.Trim(), CultureInfo.InvariantCulture,
+                        DateTimeStyles.AssumeLocal, out var when))
+                    date = when.ToString("MM/dd", CultureInfo.InvariantCulture);
+                string title = WebUtility.HtmlDecode(m.Groups[2].Value.Trim());
+                // The site lists one unified feed; split it the way the
+                // launcher's tabs do: maintenance/notice posts and events.
+                string tab = title.Contains("Maintenance", StringComparison.OrdinalIgnoreCase) ||
+                             title.Contains("Notice", StringComparison.OrdinalIgnoreCase)
+                    ? "Notices"
+                    : title.Contains("Event", StringComparison.OrdinalIgnoreCase) ? "Events" : "News";
+                result.Add(new NewsItem
+                {
+                    Text = title,
+                    Date = date,
+                    Tab = tab,
+                    Url = "https://nte.perfectworld.com" + m.Groups[1].Value,
+                });
+                if (result.Count >= 9) break;
+            }
+        }
+        return result;
+    }
+
+    /// <summary>
+    /// Genshin's official news API (the same getContentList endpoint the
+    /// website uses). Channels: 398 Events, 397 Updates (Notices),
+    /// 396 Info (News). Returns 5 items per tab, newest first.
+    /// </summary>
+    private static async Task<List<NewsItem>> FetchGenshinNewsAsync(CancellationToken ct)
+    {
+        var result = new List<NewsItem>();
+        foreach (var (chanId, tab) in new[] { (398, "Events"), (397, "Notices"), (396, "News") })
+        {
+            using var doc = await Http.GetFromJsonAsync<JsonDocument>(
+                "https://sg-public-api-static.hoyoverse.com/content_v2_user/app/a1b1f9d3315447cc/" +
+                $"getContentList?iAppId=32&iChanId={chanId}&iPageSize=5&iPage=1&sLangKey=en-us", ct)
+                ?? throw new InvalidOperationException("Empty Genshin news response");
+            if (!doc.RootElement.TryGetProperty("data", out var data) ||
+                !data.TryGetProperty("list", out var items))
+                continue;
+            foreach (var item in items.EnumerateArray())
+            {
+                if (!item.TryGetProperty("sTitle", out var titleEl) ||
+                    !item.TryGetProperty("iInfoId", out var idEl) || !idEl.TryGetInt64(out var id))
+                    continue;
+                string title = titleEl.GetString() ?? "";
+                if (string.IsNullOrWhiteSpace(title)) continue;
+                string date = "";
+                if (item.TryGetProperty("dtStartTime", out var dateEl) &&
+                    DateTime.TryParse(dateEl.GetString(), CultureInfo.InvariantCulture,
+                        DateTimeStyles.AssumeLocal, out var when))
+                    date = when.ToString("MM/dd", CultureInfo.InvariantCulture);
+                result.Add(new NewsItem
+                {
+                    Text = title,
+                    Date = date,
+                    Tab = tab,
+                    Url = $"https://genshin.hoyoverse.com/en/news/detail/{id}",
+                });
+            }
+        }
+        return result;
+    }
+
+    private static async Task<List<NewsItem>> FetchSteamNewsAsync(int appId, CancellationToken ct)
+    {
+        using var doc = await Http.GetFromJsonAsync<JsonDocument>(
+            $"https://api.steampowered.com/ISteamNews/GetNewsForApp/v2/?appid={appId}&count=20&format=json", ct)
+            ?? throw new InvalidOperationException("Empty Steam news response");
+        if (!doc.RootElement.TryGetProperty("appnews", out var app) ||
+            !app.TryGetProperty("newsitems", out var items))
+            return new();
+
+        var result = new List<NewsItem>();
+        foreach (var item in items.EnumerateArray())
+        {
+            if (item.TryGetProperty("feedlabel", out var feed) &&
+                !string.Equals(feed.GetString(), "Community Announcements", StringComparison.OrdinalIgnoreCase))
+                continue;
+            if (!item.TryGetProperty("title", out var titleEl) || !item.TryGetProperty("url", out var urlEl))
+                continue;
+            string title = titleEl.GetString() ?? "";
+            string url = urlEl.GetString() ?? "";
+            if (string.IsNullOrWhiteSpace(title) || string.IsNullOrWhiteSpace(url)) continue;
+            string date = "";
+            if (item.TryGetProperty("date", out var dateEl) && dateEl.TryGetInt64(out var unix))
+                date = DateTimeOffset.FromUnixTimeSeconds(unix)
+                    .ToString("MM/dd", CultureInfo.InvariantCulture);
+            // Split the single Steam feed the way launcher tabs do:
+            // maintenance/patch posts are Notices, event posts are Events.
+            string tab = title.Contains("Maintenance", StringComparison.OrdinalIgnoreCase) ||
+                         title.Contains("Patch", StringComparison.OrdinalIgnoreCase) ||
+                         title.Contains("Update", StringComparison.OrdinalIgnoreCase)
+                ? "Notices"
+                : title.Contains("Event", StringComparison.OrdinalIgnoreCase) ? "Events" : "News";
+            result.Add(new NewsItem { Text = title, Date = date, Tab = tab, Url = url });
+            if (result.Count >= 8) break;
+        }
+        return result;
+    }
+}

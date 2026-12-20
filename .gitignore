@@ -1,0 +1,22 @@
+## Build output
+bin/
+obj/
+publish/
+publish-web/
+dist/
+*.user
+
+## WebView2 browser data (created next to the exe at runtime)
+Nexus.exe.WebView2/
+**/Nexus.exe.WebView2/
+
+## IDE / OS
+.vs/
+.vscode/
+*.suo
+*.user
+Thumbs.db
+Desktop.ini
+
+## Local logs
+*.log

@@ -1,0 +1,476 @@
+using System.IO;
+using System.Text.Json;
+using Nexus.Models;
+
+namespace Nexus.Services;
+
+/// <summary>Loads/saves config.json in %AppData%\Nexus and seeds it with the discovered installs.</summary>
+public class ConfigService
+{
+    private static readonly JsonSerializerOptions JsonOpts = new()
+    {
+        WriteIndented = true,
+        Converters = { new System.Text.Json.Serialization.JsonStringEnumConverter() },
+        ReadCommentHandling = JsonCommentHandling.Skip,
+        AllowTrailingCommas = true,
+    };
+
+    public string ConfigDir { get; }
+    public string ConfigPath { get; }
+    public AppConfig Config { get; private set; } = new();
+
+    public ConfigService()
+    {
+        ConfigDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Nexus");
+        ConfigPath = Path.Combine(ConfigDir, "config.json");
+        Directory.CreateDirectory(ConfigDir);
+    }
+
+    public void Load()
+    {
+        if (File.Exists(ConfigPath))
+        {
+            try
+            {
+                var json = File.ReadAllText(ConfigPath);
+                Config = JsonSerializer.Deserialize<AppConfig>(json, JsonOpts) ?? new AppConfig();
+            }
+            catch
+            {
+                // Corrupt config -> back it up and reseed.
+                try { File.Copy(ConfigPath, ConfigPath + ".bak", true); } catch { /* ignore */ }
+                Config = BuildDefaults();
+                Save();
+                return;
+            }
+        }
+        else
+        {
+            Config = BuildDefaults();
+            Save();
+        }
+
+        // Make sure every game has a user setting entry.
+        foreach (var g in Config.Games)
+        {
+            if (!Config.User.ContainsKey(g.Id))
+                Config.User[g.Id] = new GameUserSetting { SelectedOption = g.DefaultOption };
+        }
+    }
+
+    public void Save()
+    {
+        var json = JsonSerializer.Serialize(Config, JsonOpts);
+        File.WriteAllText(ConfigPath, json);
+    }
+
+    /// <summary>
+    /// Scan the PC for installed gacha launchers, add any new games and any
+    /// missing launch options (Steam / Epic / standalone) to existing ones,
+    /// and harvest icons + splash art from the installs found. Existing
+    /// user choices (selected option, strategy, custom art) are preserved.
+    /// Returns (games found, anything changed).
+    /// </summary>
+    public (int Found, bool Changed) DiscoverAndMerge()
+    {
+        var detected = DetectionService.Scan();
+        var harvester = new AssetHarvester();
+        bool changed = false;
+
+        foreach (var d in detected)
+        {
+            var sig = d.Signature;
+            var game = Config.Games.FirstOrDefault(g => string.Equals(g.Id, sig.Id, StringComparison.OrdinalIgnoreCase));
+
+            if (game is null)
+            {
+                game = new GameDefinition
+                {
+                    Id = sig.Id,
+                    Name = sig.Name,
+                    Tagline = sig.Tagline,
+                    Accent = sig.Accent,
+                    Layout = "rail",
+                    DownloadUrl = sig.DownloadUrl,
+                    SteamAppId = sig.SteamAppId,
+                    EpicStoreUrl = sig.EpicStoreUrl,
+                    TopUpUrl = sig.TopUpUrl,
+                    TopUpNote = sig.TopUpNote,
+                    Detected = true,
+                    Logo = sig.BundledLogo is not null && File.Exists(Path.Combine(AppContext.BaseDirectory, sig.BundledLogo))
+                        ? sig.BundledLogo : null,
+                    Art = sig.BundledArt is not null && File.Exists(Path.Combine(AppContext.BaseDirectory, sig.BundledArt))
+                        ? sig.BundledArt : null,
+                    Home = new LauncherHome
+                    {
+                        Headline = sig.HomeHeadline,
+                        StartLabel = "Play",
+                        Social = sig.SocialLinks.Select(s => s.Icon).ToList(),
+                        SocialLinks = sig.SocialLinks.Select(s => new SocialLink { Icon = s.Icon, IconPath = s.IconPath, Name = s.Name, Url = s.Url }).ToList(),
+                    },
+                };
+                if (game.Art is not null) game.AssetSource = "bundled";
+                Config.Games.Add(game);
+                changed = true;
+            }
+            // Backfill top-up links for games found before they existed.
+            if (game.TopUpUrl is null && sig.TopUpUrl is not null)
+            {
+                game.TopUpUrl = sig.TopUpUrl;
+                game.TopUpNote = sig.TopUpNote;
+                changed = true;
+            }
+            // Backfill marketplace links for games found before they existed.
+            if (game.SteamAppId is null && sig.SteamAppId is not null)
+            {
+                game.SteamAppId = sig.SteamAppId;
+                changed = true;
+            }
+            if (string.IsNullOrWhiteSpace(game.EpicStoreUrl) && sig.EpicStoreUrl is not null)
+            {
+                game.EpicStoreUrl = sig.EpicStoreUrl;
+                changed = true;
+            }
+            game.Detected = true;
+
+            // Skip installs that duplicate an existing option's game or
+            // launcher exe (e.g. a registry hit that only saw half the install).
+            var seenSteam = new HashSet<int>(game.Options.Where(o => o.SteamAppId.HasValue).Select(o => o.SteamAppId!.Value));
+            var seenGameExes = new HashSet<string>(game.Options.Where(o => o.GameExe is not null).Select(o => o.GameExe!), StringComparer.OrdinalIgnoreCase);
+            var seenLaunchers = new HashSet<string>(game.Options.Where(o => o.LauncherExe is not null).Select(o => o.LauncherExe!), StringComparer.OrdinalIgnoreCase);
+            int counter = 1;
+            foreach (var install in d.Installs)
+            {
+                LaunchOption? option = install.SteamAppId.HasValue
+                    ? MakeSteamOption(sig, install)
+                    : MakeExeOption(sig, install, counter);
+                if (option is null) continue;
+                if (option.SteamAppId.HasValue && !seenSteam.Add(option.SteamAppId.Value)) continue;
+                if (option.GameExe is not null && !seenGameExes.Add(option.GameExe)) continue;
+                if (option.LauncherExe is not null && !seenLaunchers.Add(option.LauncherExe)) continue;
+                game.Options.Add(option);
+                if (string.IsNullOrWhiteSpace(game.DefaultOption)) game.DefaultOption = option.Id;
+                changed = true;
+                counter++;
+            }
+
+            if (harvester.Harvest(game, d.Installs)) changed = true;
+            if (!Config.User.ContainsKey(game.Id))
+                Config.User[game.Id] = new GameUserSetting { SelectedOption = game.DefaultOption };
+        }
+
+        if (changed) Save();
+        return (detected.Count, changed);
+    }
+
+    private static LaunchOption? MakeSteamOption(GameSignature sig, DetectedInstall install)
+    {
+        if (!install.SteamAppId.HasValue) return null;
+        return new LaunchOption
+        {
+            Id = "steam",
+            Label = "Steam",
+            Mode = LaunchMode.Steam,
+            SteamAppId = install.SteamAppId.Value,
+            WatchProcesses = sig.GameExeNames.Select(n => Path.GetFileNameWithoutExtension(n)).ToList(),
+        };
+    }
+
+    private static LaunchOption? MakeExeOption(GameSignature sig, DetectedInstall install, int counter)
+    {
+        if (install.GameExe is null && install.LauncherExe is null) return null;
+        string label = install.InstallDir.Contains("Epic Games", StringComparison.OrdinalIgnoreCase) ? "Epic Games"
+            : install.InstallDir.Contains("Netmarble", StringComparison.OrdinalIgnoreCase) ? "Netmarble"
+            : install.InstallDir.Contains(@"\steamapps\common\", StringComparison.OrdinalIgnoreCase) ? "Steam install"
+            : "Standalone";
+        if (install.LauncherExe is not null && install.LauncherExe.Contains("epic", StringComparison.OrdinalIgnoreCase))
+            label = "Epic Games";
+
+        return new LaunchOption
+        {
+            Id = label == "Standalone" ? "standalone" : $"{label.ToLowerInvariant().Replace(' ', '-')}-{counter}",
+            Label = label,
+            Mode = LaunchMode.Exe,
+            GameExe = install.GameExe,
+            WorkingDir = install.GameExe is not null ? Path.GetDirectoryName(install.GameExe)
+                        : install.LauncherExe is not null ? Path.GetDirectoryName(install.LauncherExe) : install.InstallDir,
+            LauncherExe = install.LauncherExe,
+            LauncherArgs = sig.LauncherArgs,
+            LauncherProcessNames = sig.LauncherExeNames.Select(n => Path.GetFileNameWithoutExtension(n)).ToList(),
+            WatchProcesses = (install.GameExe is not null
+                ? new[] { Path.GetFileNameWithoutExtension(install.GameExe) }
+                : Array.Empty<string>()).ToList(),
+        };
+    }
+
+    public GameUserSetting GetSetting(GameDefinition game)
+    {
+        if (!Config.User.TryGetValue(game.Id, out var s))
+        {
+            s = new GameUserSetting { SelectedOption = game.DefaultOption };
+            Config.User[game.Id] = s;
+        }
+        return s;
+    }
+
+    /// <summary>Resolve a relative asset path against the app folder (where Assets\ is deployed).</summary>
+    public string? ResolveAssetPath(string? path)
+    {
+        if (string.IsNullOrWhiteSpace(path)) return null;
+        return Path.IsPathRooted(path) ? path : Path.Combine(AppContext.BaseDirectory, path);
+    }
+
+    private static AppConfig BuildDefaults()
+    {
+        var cfg = new AppConfig();
+
+        // ---------------- Genshin Impact ----------------
+        cfg.Games.Add(new GameDefinition
+        {
+            Id = "genshin",
+            Name = "Genshin Impact",
+            Tagline = "An epic open-world adventure across Teyvat.",
+            Accent = "#5ad1ff",
+            Layout = "rail",
+            DownloadUrl = "https://genshin.hoyoverse.com/en/download",
+            EpicStoreUrl = "https://store.epicgames.com/en-US/p/genshin-impact",
+            TopUpUrl = "https://sdk.hoyoverse.com/payment/genshin/index.html",
+            Logo = @"Assets\logos\genshin.png",
+            Art = @"Assets\art\genshin.jpg",
+            Home = new LauncherHome
+            {
+                VersionTitle = "VERSION 7.3",
+                Headline = "The World She Loves",
+                Subheadline = "Stand with Teyvat against the Heavenly Principles",
+                Highlight = "Version Highlights",
+                HighlightUrl = "https://genshin.hoyoverse.com/en/news/detail/167646",
+                EventTitle = "Tsaritsa's Call to Arms",
+                EventText = "Participate in the event to receive Primogems x40. There's also a chance to win Intertwined Fate x10.",
+                EventUrl = "https://genshin.hoyoverse.com/en/news",
+                Tabs = new() { "Events", "Notices", "News" },
+                News = new()
+                {
+                    new NewsItem { Text = "Version 7.3 “The World She Loves” Strategy…", Date = "12/16", Tab = "News", Url = "https://genshin.hoyoverse.com/en/news",
+                        Detail = "Strategy guide for the new limited-time character and recommended team compositions." },
+                    new NewsItem { Text = "The new limited-time web event “Winter Nears I…”", Date = "12/16", Tab = "Events", Url = "https://genshin.hoyoverse.com/en/news",
+                        Detail = "Limited-time web event — complete tasks to earn Primogems and in-game rewards." },
+                },
+                Social = new() { "▶", "𝕏", "🎮", "📘", "📸", "🎵" },
+                SocialLinks = new()
+                {
+                    new SocialLink { Icon = "▶", IconPath = @"Assets\logos\social\youtube.png", Name = "YouTube", Url = "https://www.youtube.com/@GenshinImpact" },
+                    new SocialLink { Icon = "𝕏", IconPath = @"Assets\logos\social\x.png", Name = "X", Url = "https://x.com/GenshinImpact" },
+                    new SocialLink { Icon = "🎮", IconPath = @"Assets\logos\social\discord.png", Name = "Discord", Url = "https://discord.gg/genshinimpact" },
+                    new SocialLink { Icon = "📘", IconPath = @"Assets\logos\social\facebook.png", Name = "Facebook", Url = "https://www.facebook.com/GenshinImpact" },
+                    new SocialLink { Icon = "📸", IconPath = @"Assets\logos\social\instagram.png", Name = "Instagram", Url = "https://www.instagram.com/genshinimpact" },
+                    new SocialLink { Icon = "🎵", IconPath = @"Assets\logos\social\tiktok.png", Name = "TikTok", Url = "https://www.tiktok.com/@genshinimpact" },
+                    new SocialLink { Icon = "💜", IconPath = @"Assets\logos\social\twitch.png", Name = "Twitch", Url = "https://www.twitch.tv/genshinimpactofficial" },
+                },
+                StartLabel = "Play",
+            },
+            DefaultOption = "standard",
+            Options =
+            {
+                new LaunchOption
+                {
+                    Id = "standard",
+                    Label = "Standard install",
+                    Mode = LaunchMode.Exe,
+                    GameExe = @"D:\games\Genshin Impact game\GenshinImpact.exe",
+                    WorkingDir = @"D:\games\Genshin Impact game",
+                    LauncherExe = null,
+                    WatchProcesses = { "GenshinImpact" },
+                },
+            },
+        });
+
+        // ---------------- Neverness to Everness ----------------
+        cfg.Games.Add(new GameDefinition
+        {
+            Id = "nte",
+            Name = "Neverness to Everness",
+            Tagline = "Open-world urban adventure in Hethereau.",
+            Accent = "#b78cff",
+            Layout = "rail",
+            DownloadUrl = "https://nte.perfectworld.com/en/index.html",
+            SteamAppId = 4508340,
+            EpicStoreUrl = "https://store.epicgames.com/en-US/p/nte-neverness-to-everness-965a32",
+            TopUpUrl = "https://nte.perfectworld.com/payment/web/index.html",
+            Logo = @"Assets\logos\nte.png",
+            Art = @"Assets\art\nte.jpg",
+            Home = new LauncherHome
+            {
+                VersionTitle = "VERSION 1.3 NOW LIVE",
+                Headline = "Rising from the Moonlit Fog",
+                Subheadline = "",
+                Highlight = "",
+                EventTitle = "Offline Equations",
+                EventText = "Exe",
+                EventUrl = "https://nte.perfectworld.com/en/index.html",
+                EventBanners = new() { @"Assets\art\nte-event.jpg", @"Assets\art\nte.jpg" },
+                Tabs = new() { "News", "Notices", "Events" },
+                News = new()
+                {
+                    new NewsItem { Text = "Ver. 1.4 「For Whom the Ve…」", Date = "09/29", Tab = "News", Url = "https://nte.perfectworld.com/en/index.html",
+                        Detail = "Version 1.4 preview: new story chapter, characters and events." },
+                    new NewsItem { Text = "Asia & SEA Server Maintena…", Date = "09/15", Tab = "Notices", Url = "https://nte.perfectworld.com/en/index.html",
+                        Detail = "Scheduled maintenance notice for Asia and SEA servers." },
+                },
+                Social = new() { "▶", "𝕏", "🎮", "📘", "📸", "🎵" },
+                SocialLinks = new()
+                {
+                    new SocialLink { Icon = "▶", IconPath = @"Assets\logos\social\youtube.png", Name = "YouTube", Url = "https://www.youtube.com/@NTE_Official" },
+                    new SocialLink { Icon = "𝕏", IconPath = @"Assets\logos\social\x.png", Name = "X", Url = "https://x.com/NTE_GL" },
+                    new SocialLink { Icon = "🎮", IconPath = @"Assets\logos\social\discord.png", Name = "Discord", Url = "https://discord.gg/DfCgSpc8ez" },
+                    new SocialLink { Icon = "📘", IconPath = @"Assets\logos\social\facebook.png", Name = "Facebook", Url = "https://www.facebook.com/NTE.Official.EN" },
+                    new SocialLink { Icon = "📸", IconPath = @"Assets\logos\social\instagram.png", Name = "Instagram", Url = "https://www.instagram.com/ntegame.official" },
+                    new SocialLink { Icon = "🎵", IconPath = @"Assets\logos\social\tiktok.png", Name = "TikTok", Url = "https://www.tiktok.com/@ntegame.official" },
+                },
+                StartLabel = "Play",
+                VersionInfo = "Current version: 1.2.14     Latest version: 1.4.11",
+            },
+            DefaultOption = "standalone",
+            Options =
+            {
+                new LaunchOption
+                {
+                    Id = "standalone",
+                    Label = "Standalone",
+                    Mode = LaunchMode.Exe,
+                    GameExe = @"D:\Neverness To Everness\NTEGlobal\NTEGlobalGame.exe",
+                    WorkingDir = @"D:\Neverness To Everness\NTEGlobal",
+                    LauncherExe = @"D:\Neverness To Everness\NTEGlobalLauncher.exe",
+                    WatchProcesses = { "NTEGlobalGame" },
+                },
+                new LaunchOption
+                {
+                    Id = "steam",
+                    Label = "Steam",
+                    Mode = LaunchMode.Steam,
+                    SteamAppId = 4508340,
+                    WatchProcesses = { "NTEGlobalGame" },
+                },
+            },
+        });
+
+        // ---------------- Silver Palace ----------------
+        cfg.Games.Add(new GameDefinition
+        {
+            Id = "silverpalace",
+            Name = "Silver Palace",
+            Tagline = "A noir detective story where shadows never lie.",
+            Accent = "#e8c77a",
+            Layout = "rail",
+            DownloadUrl = "https://silverpalace.elementagames.com/en-us",
+            EpicStoreUrl = "https://store.epicgames.com/en-US/p/silver-palace-9c18fb",
+            TopUpUrl = "https://store.elementagames.com/store/silver/index",
+            Logo = @"Assets\logos\silverpalace.png",
+            Art = @"Assets\art\silverpalace.jpg",
+            Home = new LauncherHome
+            {
+                VersionTitle = "2026  12.14",
+                Headline = "Global Launch",
+                Subheadline = "Where Shadows Whisper, Traces Never Lie",
+                Highlight = "",
+                EventTitle = "A Welcome Gift for Detectives",
+                EventText = "Dec 15 · Judgement Shot x10     Dec 16 · Deduction Shot x10     Dec 17 · Judgement Shot x10",
+                EventUrl = "https://silverpalace.elementagames.com/en-us",
+                Tabs = new() { "Events", "Bulletins" },
+                News = new()
+                {
+                    new NewsItem { Text = "Special Supplies: Stabiliser", Date = "", Tab = "Events", Url = "https://silverpalace.elementagames.com/en-us",
+                        Detail = "Limited-time special supplies and the Stabiliser offer." },
+                    new NewsItem { Text = "New Discount Packs Overview", Date = "", Tab = "Events", Url = "https://silverpalace.elementagames.com/en-us",
+                        Detail = "Overview of the new discount packs now available in the shop." },
+                },
+                Social = new() { "▶", "𝕏", "🎮", "📘" },
+                SocialLinks = new()
+                {
+                    new SocialLink { Icon = "▶", IconPath = @"Assets\logos\social\youtube.png", Name = "YouTube", Url = "https://www.youtube.com/@SilverPalace-Official" },
+                    new SocialLink { Icon = "𝕏", IconPath = @"Assets\logos\social\x.png", Name = "X", Url = "https://x.com/SilverPalace_EN" },
+                    new SocialLink { Icon = "🎮", IconPath = @"Assets\logos\social\discord.png", Name = "Discord", Url = "https://discord.gg/silverpalace" },
+                    new SocialLink { Icon = "📘", IconPath = @"Assets\logos\social\facebook.png", Name = "Facebook", Url = "https://www.facebook.com/SilverPalaceOfficial" },
+                    new SocialLink { Icon = "💜", IconPath = @"Assets\logos\social\twitch.png", Name = "Twitch", Url = "https://www.twitch.tv/silverpalaceofficial" },
+                },
+                StartLabel = "Play",
+            },
+            DefaultOption = "standard",
+            Options =
+            {
+                new LaunchOption
+                {
+                    Id = "standard",
+                    Label = "Standard install",
+                    Mode = LaunchMode.Exe,
+                    GameExe = @"D:\games\SilverPalaceLauncherGlobal\Silver Palace\SilverPalaceClient.exe",
+                    WorkingDir = @"D:\games\SilverPalaceLauncherGlobal\Silver Palace",
+                    LauncherExe = @"D:\games\SilverPalaceLauncherGlobal\Launcher.exe",
+                    LauncherProcessNames = { "Launcher", "SilverPalaceLauncherGlobal" },
+                    WatchProcesses = { "SilverPalaceClient" },
+                },
+            },
+        });
+
+        // ---------------- The Seven Deadly Sins: Origin ----------------
+        cfg.Games.Add(new GameDefinition
+        {
+            Id = "sdsorigin",
+            Name = "The Seven Deadly Sins: Origin",
+            Tagline = "Return to Britannia in this open-world adventure.",
+            Accent = "#ff7a6b",
+            Layout = "rail",
+            DownloadUrl = "https://7origin.netmarble.com/en",
+            SteamAppId = 3679080,
+            TopUpUrl = "https://7origin.netmarble.com/en",
+            TopUpNote = "In-game only",
+            Logo = @"Assets\logos\sdsorigin.png",
+            Art = @"Assets\art\sdsorigin.jpg",
+            Home = new LauncherHome
+            {
+                VersionTitle = "",
+                Headline = "Return to Britannia",
+                Subheadline = "An all-new open-world adventure beyond the original story.",
+                Highlight = "",
+                EventTitle = "",
+                EventText = "",
+                EventUrl = "https://7origin.netmarble.com/en",
+                Tabs = new() { "News" },
+                News = new(),
+                Social = new() { "▶", "𝕏", "🎮", "📘" },
+                SocialLinks = new()
+                {
+                    new SocialLink { Icon = "▶", IconPath = @"Assets\logos\social\youtube.png", Name = "YouTube", Url = "https://www.youtube.com/@7ds_origin_en" },
+                    new SocialLink { Icon = "𝕏", IconPath = @"Assets\logos\social\x.png", Name = "X", Url = "https://x.com/7DSO_EN" },
+                    new SocialLink { Icon = "🎮", IconPath = @"Assets\logos\social\discord.png", Name = "Discord", Url = "https://discord.gg/7dsorigin" },
+                    new SocialLink { Icon = "📘", IconPath = @"Assets\logos\social\facebook.png", Name = "Facebook", Url = "https://www.facebook.com/7DSO.EN" },
+                },
+                StartLabel = "Play",
+            },
+            DefaultOption = "netmarble",
+            Options =
+            {
+                new LaunchOption
+                {
+                    Id = "netmarble",
+                    Label = "Netmarble",
+                    Mode = LaunchMode.Exe,
+                    GameExe = @"C:\Program Files\Netmarble\Netmarble Game\SevenDeadlySins_Origin\SevenDeadlySins\Binaries\Win64\SevenDeadlySins_Origin-Win64-Shipping.exe",
+                    WorkingDir = @"C:\Program Files\Netmarble\Netmarble Game\SevenDeadlySins_Origin",
+                    LauncherExe = @"C:\Program Files\Netmarble\Netmarble Launcher\Netmarble Launcher.exe",
+                    LauncherArgs = "--productcode=/Game/nanaori --buildcode=A",
+                    WatchProcesses = { "SevenDeadlySins_Origin-Win64-Shipping" },
+                },
+                new LaunchOption
+                {
+                    Id = "steam",
+                    Label = "Steam",
+                    Mode = LaunchMode.Steam,
+                    SteamAppId = 3679080,
+                    WatchProcesses = { "SevenDeadlySins_Origin-Win64-Shipping" },
+                },
+            },
+        });
+
+        return cfg;
+    }
+}
