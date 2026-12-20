@@ -119,7 +119,7 @@ public class LaunchService
         var option = game.GetOption(setting.SelectedOption);
         if (option is null)
         {
-            report($"No install is configured for {game.Name}.");
+            report($"{game.Name} isn't installed yet — use Download / Install game instead.");
             return Task.FromResult(LaunchResult.Failed);
         }
         if (option.IsSteam)

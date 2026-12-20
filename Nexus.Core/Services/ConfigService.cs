@@ -190,6 +190,7 @@ public class ConfigService
     /// <summary>Arknights has no discoverable news API; seed its latest official posts instead.</summary>
     private static void SeedArknightsNews(GameDefinition game)
     {
+        game.Home.Tabs = new List<string> { "Events", "Notices", "News" };
         game.Home.News = new List<NewsItem>
         {
             new() { Text = "NEW STORY COLLECTION EVENT: BOLÍVAR DIAGNOSED", Date = "12/13", Tab = "Events", Url = "https://www.arknights.global/news/5338" },
@@ -198,7 +199,6 @@ public class ConfigService
             new() { Text = "December 17, 2026, 04:00-08:00 (UTC-7) MAINTENANCE", Date = "12/17", Tab = "Notices", Url = "https://ark-us-static-online.yo-star.com/announce/Android/announcement/1693.html" },
             new() { Text = "[ARKNIGHTS X MONSTER HUNTER] SIDESTORY: A FLURRY TO THE FLAME RERUN", Date = "11/26", Tab = "Events", Url = "https://www.arknights.global/news" },
             new() { Text = "POSITIONAL FOOTBALL CHAMPIONSHIP LIMITED-TIME EVENT OPEN", Date = "11/19", Tab = "Events", Url = "https://www.arknights.global/news" },
-            new() { Text = "Latest Arknights news from the official site", Date = "", Tab = "News", Url = "https://www.arknights.global/news" },
         };
     }
 

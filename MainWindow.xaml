@@ -333,6 +333,10 @@
                                 </ItemsControl.ItemTemplate>
                             </ItemsControl>
                         </ScrollViewer>
+                        <TextBlock Text="No posts in this tab yet — check back after the next update."
+                                   FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" TextWrapping="Wrap"
+                                   Margin="4,8,0,0"
+                                   Visibility="{Binding SelectedGame.HasVisibleNews, Converter={StaticResource InvBoolToVis}}"/>
 
                         <TextBlock Text="{Binding SelectedGame.SelectedNewsDetail}" FontSize="12"
                                    Foreground="{StaticResource TextSecondaryBrush}" TextWrapping="Wrap"
@@ -448,28 +452,34 @@
                     </Border>
                     <!-- news list -->
                     <Border CornerRadius="12" Background="#CC10141D" Padding="12" Margin="0,10,0,0">
-                        <ScrollViewer MaxHeight="150" VerticalScrollBarVisibility="Auto">
-                            <ItemsControl ItemsSource="{Binding SelectedGame.VisibleNews}">
-                                <ItemsControl.ItemTemplate>
-                                    <DataTemplate>
-                                        <Button Style="{StaticResource NewsRowButton}" Margin="0,0,0,4"
-                                                Command="{Binding DataContext.SelectedGame.SelectNewsCommand, RelativeSource={RelativeSource AncestorType={x:Type Window}}}"
-                                                CommandParameter="{Binding}">
-                                            <Grid>
-                                                <Grid.ColumnDefinitions>
-                                                    <ColumnDefinition Width="*"/>
-                                                    <ColumnDefinition Width="Auto"/>
-                                                </Grid.ColumnDefinitions>
-                                                <TextBlock Text="{Binding Text}" TextWrapping="Wrap" Foreground="White"/>
-                                                <TextBlock Grid.Column="1" Text="{Binding Date}" FontSize="11"
-                                                           Foreground="{StaticResource TextSecondaryBrush}" Margin="8,0,0,0"
-                                                           VerticalAlignment="Center"/>
-                                            </Grid>
-                                        </Button>
-                                    </DataTemplate>
-                                </ItemsControl.ItemTemplate>
-                            </ItemsControl>
-                        </ScrollViewer>
+                        <StackPanel>
+                            <ScrollViewer MaxHeight="150" VerticalScrollBarVisibility="Auto">
+                                <ItemsControl ItemsSource="{Binding SelectedGame.VisibleNews}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Button Style="{StaticResource NewsRowButton}" Margin="0,0,0,4"
+                                                    Command="{Binding DataContext.SelectedGame.SelectNewsCommand, RelativeSource={RelativeSource AncestorType={x:Type Window}}}"
+                                                    CommandParameter="{Binding}">
+                                                <Grid>
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="*"/>
+                                                        <ColumnDefinition Width="Auto"/>
+                                                    </Grid.ColumnDefinitions>
+                                                    <TextBlock Text="{Binding Text}" TextWrapping="Wrap" Foreground="White"/>
+                                                    <TextBlock Grid.Column="1" Text="{Binding Date}" FontSize="11"
+                                                               Foreground="{StaticResource TextSecondaryBrush}" Margin="8,0,0,0"
+                                                               VerticalAlignment="Center"/>
+                                                </Grid>
+                                            </Button>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </ScrollViewer>
+                            <TextBlock Text="No posts in this tab yet — check back after the next update."
+                                       FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" TextWrapping="Wrap"
+                                       Margin="4,8,0,0"
+                                       Visibility="{Binding SelectedGame.HasVisibleNews, Converter={StaticResource InvBoolToVis}}"/>
+                        </StackPanel>
                     </Border>
                 </StackPanel>
 
@@ -487,6 +497,7 @@
                             <Border Background="#141926" BorderBrush="{StaticResource LineBrush}" BorderThickness="1"
                                     CornerRadius="12" Padding="10" MinWidth="260">
                                 <StackPanel>
+                                <StackPanel Visibility="{Binding SelectedGame.HasOptions, Converter={StaticResource BoolToVis}}">
                                     <TextBlock Text="INSTALL" FontSize="11" FontWeight="SemiBold" Foreground="#8A93A6" Margin="4,2,0,6"/>
                                     <ItemsControl ItemsSource="{Binding SelectedGame.Options}">
                                         <ItemsControl.ItemTemplate>
@@ -498,6 +509,7 @@
                                             </DataTemplate>
                                         </ItemsControl.ItemTemplate>
                                     </ItemsControl>
+                                </StackPanel>
                                     <TextBlock Text="LAUNCH MODE" FontSize="11" FontWeight="SemiBold" Foreground="#8A93A6" Margin="4,8,0,6"/>
                                     <StackPanel Orientation="Horizontal">
                                         <Button Content="Smart (auto)" Style="{StaticResource PillButton}" Margin="0,0,6,0"
@@ -523,7 +535,8 @@
                                             Command="{Binding SelectedGame.OpenOfficialDownloadCommand}"
                                             Visibility="{Binding SelectedGame.HasOfficialDownload, Converter={StaticResource BoolToVis}}"/>
                                     <Button Content="Open install folder" Style="{StaticResource PillButton}" Margin="0,6,0,0"
-                                            Command="{Binding SelectedGame.OpenFolderCommand}"/>
+                                            Command="{Binding SelectedGame.OpenFolderCommand}"
+                                            IsEnabled="{Binding SelectedGame.HasOptions}"/>
                                 </StackPanel>
                             </Border>
                         </Popup>
@@ -717,7 +730,8 @@
                                                                   IsChecked="{Binding FocusWhenRunning, Mode=TwoWay}"/>
                                                         <Button Command="{Binding OpenFolderCommand}"
                                                                 Style="{StaticResource PillButton}" Margin="10,0,0,0"
-                                                                Content="Folder" ToolTip="Open install folder"/>
+                                                                Content="Folder" ToolTip="Open install folder"
+                                                                IsEnabled="{Binding HasOptions}"/>
                                                     </StackPanel>
                                                 </StackPanel>
                                             </Grid>

@@ -85,6 +85,7 @@ public class GameCardViewModel : ViewModelBase
     public string Tagline => _game.Tagline;
     public string AccentHex => _game.Accent;
     public IReadOnlyList<LaunchOption> Options => _game.Options;
+    public bool HasOptions => _game.Options.Count > 0;
     public bool HasMultipleOptions => _game.Options.Count > 1;
 
     public string? LogoPath => Resolve(_game.Logo);
@@ -233,8 +234,17 @@ public class GameCardViewModel : ViewModelBase
 
     private void RefreshNews()
     {
-        VisibleNews.Clear();
+        // Land on the first tab that actually has posts, so a game whose
+        // feed only fills Notices/Events doesn't open on an empty News tab.
         var tab = SelectedTab;
+        if (!HasNewsForTab(tab) && Tabs.Any(t => HasNewsForTab(t.Name)))
+        {
+            foreach (var t in Tabs) t.IsSelected = false;
+            var first = Tabs.First(t => HasNewsForTab(t.Name));
+            first.IsSelected = true;
+            tab = first.Name;
+        }
+        VisibleNews.Clear();
         foreach (var item in Home.News)
             if (string.IsNullOrEmpty(tab) || string.IsNullOrEmpty(item.Tab) ||
                 string.Equals(item.Tab, tab, StringComparison.OrdinalIgnoreCase))
@@ -242,6 +252,10 @@ public class GameCardViewModel : ViewModelBase
         OnPropertyChanged(nameof(VisibleNews));
         OnPropertyChanged(nameof(HasVisibleNews));
     }
+
+    private bool HasNewsForTab(string? tab) =>
+        Home.News.Any(item => string.IsNullOrEmpty(item.Tab) ||
+            (tab is not null && string.Equals(item.Tab, tab, StringComparison.OrdinalIgnoreCase)));
 
     private void SelectNews(NewsItem? item)
     {
@@ -585,12 +599,16 @@ public class GameCardViewModel : ViewModelBase
         else if (!string.IsNullOrWhiteSpace(option.GameExe) && File.Exists(option.GameExe))
             dir = Path.GetDirectoryName(option.GameExe);
 
-        if (dir is null) return;
+        if (dir is null)
+        {
+            StatusText = $"No install folder yet for {Name} — use Download / Install game.";
+            return;
+        }
         try
         {
             Process.Start(new ProcessStartInfo("explorer.exe", $"\"{dir}\"") { UseShellExecute = true });
         }
-        catch { /* ignore */ }
+        catch (Exception ex) { StatusText = $"Could not open the install folder: {ex.Message}"; }
     }
 
     // ----- colour helpers -----

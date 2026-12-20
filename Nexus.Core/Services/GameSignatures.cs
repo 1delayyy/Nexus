@@ -241,6 +241,8 @@ public static class GameSignatures
             HomeHeadline = "Tower of Fantasy",
             DownloadUrl = "https://tof.perfectworld.com/en/index.html",
             SteamAppId = 2064650,
+            TopUpUrl = "https://tof.perfectworld.com/en/index.html",
+            TopUpNote = "In-game only",
             SocialLinks = new[]
             {
                 new SocialLink { Icon = "▶", IconPath = @"Assets\logos\social\youtube.png", Name = "YouTube", Url = "https://www.youtube.com/@TowerofFantasy" },
