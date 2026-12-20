@@ -44,8 +44,10 @@ public static class UpdateService
             tagEl.ValueKind != JsonValueKind.String)
             return null;
         string tag = tagEl.GetString() ?? "";
-        if (!Version.TryParse(tag.TrimStart('v'), out var latest) ||
-            !Version.TryParse(currentVersion.TrimStart('v'), out var current) ||
+        // Tolerate "v1.1.0" tags and "1.0.0+<commit>" build metadata.
+        static string Clean(string v) => v.TrimStart('v').Split('+', '-')[0];
+        if (!Version.TryParse(Clean(tag), out var latest) ||
+            !Version.TryParse(Clean(currentVersion), out var current) ||
             latest <= current)
             return null;
 

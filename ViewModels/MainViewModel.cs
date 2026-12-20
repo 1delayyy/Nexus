@@ -102,11 +102,18 @@ public class MainViewModel : ViewModelBase
     public string Title => "NEXUS";
     public string Subtitle => "Your gacha library, one click away.";
 
-    /// <summary>This build's version (e.g. "1.0.0"), from the assembly metadata.</summary>
-    public string CurrentVersion =>
-        Assembly.GetExecutingAssembly()
-            .GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion
-        ?? "1.0.0";
+    /// <summary>This build's version (e.g. "1.0.0"). The informational
+    /// version carries a "+<commit>" suffix in git builds — strip it.</summary>
+    public string CurrentVersion
+    {
+        get
+        {
+            string info = Assembly.GetExecutingAssembly()
+                .GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion ?? "1.0.0";
+            int cut = info.IndexOfAny(new[] { '+', '-' });
+            return cut > 0 ? info[..cut] : info;
+        }
+    }
 
     // ----- Nexus self-updater -----
     public RelayCommand CheckForUpdatesCommand { get; }
