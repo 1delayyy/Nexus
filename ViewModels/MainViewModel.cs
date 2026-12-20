@@ -172,11 +172,30 @@ public class MainViewModel : ViewModelBase
         set => SetField(ref _scanStatus, value);
     }
 
+    /// <summary>Show only auto-detected (installed) games in the library, hiding catalogue entries that aren't on this PC.</summary>
+    public bool InstalledOnly
+    {
+        get => _config.Config.InstalledOnly;
+        set
+        {
+            if (_config.Config.InstalledOnly == value) return;
+            _config.Config.InstalledOnly = value;
+            _config.Save();
+            string? selectedId = SelectedGame?.Id;
+            RebuildCards();
+            var keep = Games.FirstOrDefault(g => g.Id == selectedId);
+            if (keep is not null) SelectGame(keep);
+            else if (Games.Count > 0) SelectGame(Games[0]);
+            else SelectedGame = null;
+        }
+    }
+
     private void RebuildCards()
     {
         Games.Clear();
         foreach (var game in _config.Config.Games)
         {
+            if (InstalledOnly && !game.Detected) continue;
             var setting = _config.GetSetting(game);
             var card = new GameCardViewModel(game, setting, _config, _launch);
             card.SelectHandler = () => SelectGame(card);

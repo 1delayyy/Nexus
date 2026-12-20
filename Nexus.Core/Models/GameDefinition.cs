@@ -321,4 +321,8 @@ public class AppConfig
 
     [JsonPropertyName("download")]
     public DownloadSettings Download { get; set; } = new();
+
+    /// <summary>When true, only auto-detected (installed) games are shown in the library.</summary>
+    [JsonPropertyName("installedOnly")]
+    public bool InstalledOnly { get; set; } = false;
 }

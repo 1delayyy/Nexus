@@ -686,6 +686,10 @@
                                     <Button Content="Rescan launchers" Command="{Binding RescanCommand}"
                                             Style="{StaticResource PillButton}" HorizontalAlignment="Left" Margin="0,12,0,0"
                                             IsEnabled="{Binding CanRescan}"/>
+                                    <CheckBox Content="Only show installed games" Margin="0,12,0,0"
+                                              Foreground="{StaticResource TextPrimaryBrush}" FontSize="12" VerticalAlignment="Center"
+                                              IsChecked="{Binding InstalledOnly, Mode=TwoWay}"
+                                              ToolTip="Hide catalogue games that aren't installed on this PC"/>
                                 </StackPanel>
                             </Border>
 
