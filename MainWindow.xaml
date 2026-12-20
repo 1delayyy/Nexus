@@ -495,15 +495,15 @@
                         <Popup x:Name="OptionsPopup" Placement="Top" PlacementTarget="{Binding ElementName=OptionsButton}"
                                StaysOpen="False" VerticalOffset="-8">
                             <Border Background="#141926" BorderBrush="{StaticResource LineBrush}" BorderThickness="1"
-                                    CornerRadius="12" Padding="10" MinWidth="260">
+                                    CornerRadius="12" Padding="10" MinWidth="280" MaxWidth="300">
                                 <StackPanel>
                                 <StackPanel Visibility="{Binding SelectedGame.HasOptions, Converter={StaticResource BoolToVis}}">
                                     <TextBlock Text="INSTALL" FontSize="11" FontWeight="SemiBold" Foreground="#8A93A6" Margin="4,2,0,6"/>
                                     <ItemsControl ItemsSource="{Binding SelectedGame.Options}">
                                         <ItemsControl.ItemTemplate>
                                             <DataTemplate>
-                                                <Button Content="{Binding Label}" Style="{StaticResource PillButton}" Margin="0,0,0,6"
-                                                        HorizontalContentAlignment="Left" Padding="12,8"
+                                                <Button Content="{Binding Label}" Style="{StaticResource PillButton}" Margin="0,0,0,5"
+                                                        HorizontalContentAlignment="Left" Padding="10,6"
                                                         Command="{Binding DataContext.SelectedGame.SelectOptionCommand, RelativeSource={RelativeSource AncestorType={x:Type Window}}}"
                                                         CommandParameter="{Binding Id}"/>
                                             </DataTemplate>
@@ -511,7 +511,7 @@
                                     </ItemsControl>
                                 </StackPanel>
                                     <TextBlock Text="{Binding SelectedGame.HdrNote}" FontSize="11" Foreground="#D8DEEB"
-                                               TextWrapping="Wrap" Margin="4,0,0,6"
+                                               TextWrapping="Wrap" MaxWidth="280" Margin="4,0,0,6"
                                                Visibility="{Binding SelectedGame.IsHdrOption, Converter={StaticResource BoolToVis}}"/>
                                     <TextBlock Text="LAUNCH MODE" FontSize="11" FontWeight="SemiBold" Foreground="#8A93A6" Margin="4,8,0,6"/>
                                     <StackPanel Orientation="Horizontal">
