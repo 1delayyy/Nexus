@@ -18,6 +18,7 @@ public class LaunchService
     private const int StabilityMs = 2500;      // confirm the game stays alive
     private const int PollStepMs = 500;
     private const int LauncherWindowWaitMs = 12000;
+    private const int BackgroundWatchMs = 10 * 60 * 1000; // give up waiting for the game to appear after 10 min
 
     public LaunchService() { }
 
@@ -27,7 +28,8 @@ public class LaunchService
         pid = 0;
         foreach (var name in option.WatchProcesses)
         {
-            var procs = Process.GetProcessesByName(name);
+            Process[] procs;
+            try { procs = Process.GetProcessesByName(name); } catch { continue; }
             if (procs.Length > 0)
             {
                 pid = procs[0].Id;
@@ -173,15 +175,18 @@ public class LaunchService
     {
         foreach (var name in option.WatchProcesses)
         {
-            var procs = Process.GetProcessesByName(name);
-            if (procs.Length == 0) continue;
+            Process[] procs;
+            try { procs = Process.GetProcessesByName(name); } catch { continue; }
             foreach (var p in procs)
             {
-                var hwnd = NativeMethods.GetMainWindowProcess((uint)p.Id);
-                if (hwnd != IntPtr.Zero)
+                using (p)
                 {
-                    NativeMethods.FocusWindow(hwnd);
-                    return;
+                    var hwnd = NativeMethods.GetMainWindowProcess((uint)p.Id);
+                    if (hwnd != IntPtr.Zero)
+                    {
+                        NativeMethods.FocusWindow(hwnd);
+                        return;
+                    }
                 }
             }
         }
@@ -201,10 +206,13 @@ public class LaunchService
     }
 
     private static void EnableHdrRegistry(LaunchOption option, Action<string> report)
+        => SetHdrRegistry(option, 1, "Native HDR enabled (registry key set) — launching with HDR…", report);
+
+    private static void SetHdrRegistry(LaunchOption option, int value, string successMessage, Action<string> report)
     {
         try
         {
-            var psi = new ProcessStartInfo("reg", $"add \"HKCU\\{option.HdrRegistryKey}\" /v {option.HdrRegistryValue} /t REG_DWORD /d 1 /f")
+            var psi = new ProcessStartInfo("reg", $"add \"HKCU\\{option.HdrRegistryKey}\" /v {option.HdrRegistryValue} /t REG_DWORD /d {value} /f")
             {
                 UseShellExecute = false,
                 CreateNoWindow = true,
@@ -213,9 +221,16 @@ public class LaunchService
             };
             using var proc = Process.Start(psi);
             if (proc is null) return;
-            proc.WaitForExit(10000);
+            if (!proc.WaitForExit(10000))
+            {
+                try { proc.Kill(); } catch { }
+                report($"Could not set the HDR registry key (reg.exe timed out); launching anyway…");
+                return;
+            }
             if (proc.ExitCode == 0)
-                report($"Native HDR enabled (registry key set) — launching with HDR…");
+            {
+                if (!string.IsNullOrEmpty(successMessage)) report(successMessage);
+            }
             else
                 report($"Could not set the HDR registry key (reg.exe exit {proc.ExitCode}); launching anyway…");
         }
@@ -223,6 +238,54 @@ public class LaunchService
         {
             report($"Could not set the HDR registry key: {ex.Message}");
         }
+    }
+
+    /// <summary>
+    /// Undo a previous HDR launch when a plain (non-HDR) option is chosen,
+    /// so HDR doesn't silently stick on from a shared registry/ini location.
+    /// Best-effort only.
+    /// </summary>
+    private static void DisableHdr(GameDefinition game, Action<string> report)
+    {
+        try
+        {
+            foreach (var hdr in game.Options.Where(o => o.HdrEnabled))
+            {
+                if (!string.IsNullOrWhiteSpace(hdr.HdrRegistryKey) && !string.IsNullOrWhiteSpace(hdr.HdrRegistryValue))
+                {
+                    SetHdrRegistry(hdr, 0, "", report);
+                    continue;
+                }
+                if (string.IsNullOrWhiteSpace(hdr.HdrIniPath) || hdr.HdrIniEntries.Count == 0) continue;
+                string path = hdr.HdrIniPath.Replace("{LocalAppData}", Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData));
+                if (!File.Exists(path)) continue;
+                File.SetAttributes(path, File.GetAttributes(path) & ~FileAttributes.ReadOnly);
+                if (hdr.HdrIniReplace)
+                {
+                    // Restore the original (encoded) file Nexus backed up.
+                    string backupRoot = Path.Combine(
+                        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
+                        "Nexus", "hdr-backups", game.Id);
+                    var backup = Directory.Exists(backupRoot)
+                        ? Directory.GetDirectories(backupRoot).OrderBy(d => d).FirstOrDefault(d => File.Exists(Path.Combine(d, Path.GetFileName(path))))
+                        : null;
+                    if (backup is not null)
+                        File.Copy(Path.Combine(backup, Path.GetFileName(path)), path, overwrite: true);
+                }
+                else
+                {
+                    string text = File.ReadAllText(path);
+                    foreach (var entry in hdr.HdrIniEntries)
+                    {
+                        var parts = entry.Split('|', 2);
+                        if (parts.Length == 2 && parts[1].EndsWith("=True", StringComparison.OrdinalIgnoreCase))
+                            text = UpsertIniEntry(text, parts[0], parts[1][..^4] + "False");
+                    }
+                    File.WriteAllText(path, text);
+                }
+            }
+        }
+        catch { /* clearing HDR is best-effort; the launch proceeds regardless */ }
     }
 
     private static void EnableHdrIni(GameDefinition game, LaunchOption option, Action<string> report)
@@ -236,11 +299,18 @@ public class LaunchService
             if (option.HdrIniReplace)
             {
                 // Original content is encoded (NTE's Engine.ini); back it up
-                // once, before the first plaintext rewrite.
+                // once, before the first plaintext rewrite. Re-apply when
+                // any entry is missing — the game may have rewritten the
+                // file and reset HDR even though the section header remains.
                 string existing = File.Exists(path) ? File.ReadAllText(path) : "";
-                if (!existing.Contains("[/Script/Engine.RendererSettings]"))
+                bool allPresent = option.HdrIniEntries.All(e =>
                 {
-                    if (File.Exists(path))
+                    var parts = e.Split('|', 2);
+                    return parts.Length == 2 && existing.Contains(parts[1], StringComparison.Ordinal);
+                });
+                if (!allPresent)
+                {
+                    if (File.Exists(path) && !existing.Contains("[/Script/Engine.RendererSettings]"))
                     {
                         string backupDir = Path.Combine(
                             Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
@@ -329,8 +399,11 @@ public class LaunchService
             // HDR option: apply its pre-launch switch (registry key or ini
             // edit), then launch through the normal path below — direct,
             // hidden launcher, or Steam, exactly as the base option does.
+            // Plain option: clear any HDR state a previous HDR launch left.
             if (option.HdrEnabled)
                 EnableHdr(game, option, report);
+            else if (game.Options.Any(o => o.HdrEnabled))
+                DisableHdr(game, report);
 
             if (option.IsSteam)
                 return await LaunchSteamAsync(option, game, report, ct);
@@ -375,8 +448,7 @@ public class LaunchService
         };
         if (!string.IsNullOrWhiteSpace(option.GameArgs)) psi.Arguments = option.GameArgs;
 
-        Process? proc = null;
-        try { proc = Process.Start(psi); }
+        try { Process.Start(psi)?.Dispose(); }
         catch (Exception ex)
         {
             report($"Could not start the game executable: {ex.Message}");
@@ -425,11 +497,16 @@ public class LaunchService
         };
         if (!string.IsNullOrWhiteSpace(option.LauncherArgs)) psi.Arguments = option.LauncherArgs;
 
-        Process launcher;
-        try { launcher = Process.Start(psi)!; }
+        Process? launcher;
+        try { launcher = Process.Start(psi); }
         catch (Exception ex)
         {
             report($"Could not start the launcher: {ex.Message}");
+            return Task.FromResult(LaunchResult.Failed);
+        }
+        if (launcher is null)
+        {
+            report("Could not start the launcher.");
             return Task.FromResult(LaunchResult.Failed);
         }
 
@@ -459,7 +536,7 @@ public class LaunchService
         {
             try
             {
-                int pid = await WaitForGameAsync(option, Timeout.Infinite, CancellationToken.None);
+                int pid = await WaitForGameAsync(option, BackgroundWatchMs, ct);
                 if (pid != 0) report($"{game.Name} is running.");
             }
             catch { }
@@ -496,7 +573,7 @@ public class LaunchService
         {
             try
             {
-                int pid = await WaitForGameAsync(option, Timeout.Infinite, CancellationToken.None);
+                int pid = await WaitForGameAsync(option, BackgroundWatchMs, ct);
                 if (pid != 0) report($"{game.Name} is running.");
             }
             catch { }
@@ -512,7 +589,8 @@ public class LaunchService
         {
             foreach (var name in option.WatchProcesses)
             {
-                var procs = Process.GetProcessesByName(name);
+                Process[] procs;
+                try { procs = Process.GetProcessesByName(name); } catch { continue; }
                 if (procs.Length > 0)
                 {
                     int pid = procs[0].Id;

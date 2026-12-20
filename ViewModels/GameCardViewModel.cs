@@ -329,10 +329,14 @@ public class GameCardViewModel : ViewModelBase
     public LaunchStrategy SelectedStrategy
     {
         get => _setting.Strategy;
-        set { _setting.Strategy = value; _config.Save(); OnPropertyChanged(); OnPropertyChanged(nameof(StrategyLabel)); }
+        set
+        {
+            if (_setting.Strategy == value) return;
+            _setting.Strategy = value; _config.Save(); OnPropertyChanged(); OnPropertyChanged(nameof(StrategyLabel));
+        }
     }
 
-    public string StrategyLabel => Strategies.First(s => s.Value == SelectedStrategy).Label;
+    public string StrategyLabel => Strategies.FirstOrDefault(s => s.Value == SelectedStrategy)?.Label ?? "Smart (auto)";
 
     public void CycleStrategy()
     {
@@ -458,6 +462,7 @@ public class GameCardViewModel : ViewModelBase
         if (id is null) return;
         var next = _game.GetOption(id);
         if (next is null) return;
+        if (string.Equals(_setting.SelectedOption, next.Id, StringComparison.OrdinalIgnoreCase)) return;
         _setting.SelectedOption = next.Id;
         _config.Save();
         OnPropertyChanged(nameof(SelectedOption));

@@ -19,6 +19,8 @@ public class ConfigService
     public string ConfigPath { get; }
     public AppConfig Config { get; private set; } = new();
 
+    private readonly object _saveLock = new();
+
     public ConfigService()
     {
         ConfigDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Nexus");
@@ -50,6 +52,28 @@ public class ConfigService
             Save();
         }
 
+        // Explicit JSON nulls (e.g. "games": null, "home": null) deserialize
+        // as null — coalesce everything the rest of the app dereferences.
+        Config.Games ??= new List<GameDefinition>();
+        Config.User ??= new Dictionary<string, GameUserSetting>();
+        Config.Download ??= new DownloadSettings();
+        foreach (var g in Config.Games)
+        {
+            g.Home ??= new LauncherHome();
+            g.Home.Tabs ??= new List<string>();
+            g.Home.News ??= new List<NewsItem>();
+            g.Home.Social ??= new List<string>();
+            g.Home.SocialLinks ??= new List<SocialLink>();
+            g.Home.EventBanners ??= new List<string>();
+            g.Options ??= new List<LaunchOption>();
+            foreach (var o in g.Options)
+            {
+                o.LauncherProcessNames ??= new List<string>();
+                o.WatchProcesses ??= new List<string>();
+                o.HdrIniEntries ??= new List<string>();
+            }
+        }
+
         // Make sure every game has a user setting entry.
         foreach (var g in Config.Games)
         {
@@ -58,10 +82,23 @@ public class ConfigService
         }
     }
 
+    /// <summary>Atomic, locked write: serialize to a temp file, then replace.
+    /// I/O failures are swallowed — binding setters call this and must not
+    /// crash the app over a read-only %AppData% or locked file.</summary>
     public void Save()
     {
-        var json = JsonSerializer.Serialize(Config, JsonOpts);
-        File.WriteAllText(ConfigPath, json);
+        lock (_saveLock)
+        {
+            try
+            {
+                var json = JsonSerializer.Serialize(Config, JsonOpts);
+                string tmp = ConfigPath + ".tmp";
+                File.WriteAllText(tmp, json);
+                File.Move(tmp, ConfigPath, overwrite: true);
+            }
+            catch (IOException) { /* disk/locked file — keep running with in-memory config */ }
+            catch (UnauthorizedAccessException) { /* read-only profile folder */ }
+        }
     }
 
     /// <summary>
@@ -76,6 +113,10 @@ public class ConfigService
         var detected = DetectionService.Scan();
         var harvester = new AssetHarvester();
         bool changed = false;
+        // Detected means "found in this scan" — reset so uninstalled games
+        // drop out of the InstalledOnly view instead of staying sticky.
+        foreach (var g in Config.Games)
+            if (g.Detected) { g.Detected = false; changed = true; }
 
         foreach (var d in detected)
         {
@@ -124,6 +165,12 @@ public class ConfigService
                 if (option.SteamAppId.HasValue && !seenSteam.Add(option.SteamAppId.Value)) continue;
                 if (option.GameExe is not null && !seenGameExes.Add(option.GameExe)) continue;
                 if (option.LauncherExe is not null && !seenLaunchers.Add(option.LauncherExe)) continue;
+                // Option ids must stay unique — GetOption/SelectedOptionId
+                // resolve by id, so a collision silently picks the wrong install.
+                string baseId = option.Id;
+                int suffix = 2;
+                while (game.Options.Any(o => string.Equals(o.Id, option.Id, StringComparison.OrdinalIgnoreCase)))
+                    option.Id = $"{baseId}-{suffix++}";
                 game.Options.Add(option);
                 if (string.IsNullOrWhiteSpace(game.DefaultOption)) game.DefaultOption = option.Id;
                 changed = true;
@@ -183,9 +230,16 @@ public class ConfigService
             }
             else if (string.Equals(game.Id, "nte", StringComparison.OrdinalIgnoreCase))
             {
-                foreach (var baseOption in game.Options.Where(o => o.Mode == LaunchMode.Exe && !string.IsNullOrWhiteSpace(o.WorkingDir)).ToList())
+                // Exe installs (standalone / Steam folder) plus pure-Steam
+                // options — those use Saved_GlobalSteam too, even though
+                // they have no WorkingDir to derive it from.
+                var candidates = game.Options.Where(o =>
+                    (o.Mode == LaunchMode.Exe && !string.IsNullOrWhiteSpace(o.WorkingDir)) ||
+                    (o.Mode == LaunchMode.Steam && o.SteamAppId.HasValue)).ToList();
+                foreach (var baseOption in candidates)
                 {
-                    bool isSteam = baseOption.WorkingDir!.Contains(@"\steamapps\common\", StringComparison.OrdinalIgnoreCase);
+                    bool isSteam = baseOption.Mode == LaunchMode.Steam ||
+                        baseOption.WorkingDir!.Contains(@"\steamapps\common\", StringComparison.OrdinalIgnoreCase);
                     string id = isSteam ? "hdr-steam" : "hdr";
                     if (game.Options.Any(o => string.Equals(o.Id, id, StringComparison.OrdinalIgnoreCase))) continue;
                     var twin = CloneOption(baseOption, id, isSteam ? "HDR (native) — Steam" : "HDR (native)");

@@ -54,9 +54,12 @@ public static class DetectionService
             if (!dup) game.Installs.Add(install);
         }
 
-        ScanRegistry(Add);
-        ScanSteam(Add);
-        ScanKnownRoots(Add);
+        // Each source is best-effort: a denied registry key, unreadable
+        // libraryfolders.vdf or locked steamapps folder must not abort
+        // detection (or startup) — the other sources still run.
+        try { ScanRegistry(Add); } catch { /* registry unavailable */ }
+        try { ScanSteam(Add); } catch { /* Steam unavailable */ }
+        try { ScanKnownRoots(Add); } catch { /* known roots unavailable */ }
 
         return byId.Values.OrderBy(g => g.Signature.Name).ToList();
     }
@@ -75,7 +78,10 @@ public static class DetectionService
         foreach (var hive in hives)
         foreach (var path in keys)
         {
-            using var root = hive.OpenSubKey(path);
+            RegistryKey? root;
+            try { root = hive.OpenSubKey(path); } catch { continue; }
+            using (root)
+            {
             if (root is null) continue;
             foreach (var subName in root.GetSubKeyNames())
             {
@@ -100,6 +106,7 @@ public static class DetectionService
                     });
                     break; // one signature per registry entry
                 }
+            }
             }
         }
     }
@@ -127,7 +134,9 @@ public static class DetectionService
             var vdf = Path.Combine(root, "steamapps", "libraryfolders.vdf");
             if (File.Exists(vdf))
             {
-                foreach (Match m in Regex.Matches(File.ReadAllText(vdf), "\"path\"\\s*\"([^\"]+)\""))
+                string vdfText;
+                try { vdfText = File.ReadAllText(vdf); } catch { continue; }
+                foreach (Match m in Regex.Matches(vdfText, "\"path\"\\s*\"([^\"]+)\""))
                     if (Directory.Exists(m.Groups[1].Value)) roots.Add(m.Groups[1].Value);
             }
         }
@@ -141,7 +150,10 @@ public static class DetectionService
         {
             var steamapps = Path.Combine(root, "steamapps");
             if (!Directory.Exists(steamapps) || !seen.Add(steamapps)) continue;
-            foreach (var acf in Directory.EnumerateFiles(steamapps, "appmanifest_*.acf"))
+            IEnumerable<string> acfs;
+            try { acfs = Directory.EnumerateFiles(steamapps, "appmanifest_*.acf").ToList(); }
+            catch { continue; }
+            foreach (var acf in acfs)
             {
                 string text;
                 try { text = File.ReadAllText(acf); } catch { continue; }

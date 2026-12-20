@@ -20,6 +20,12 @@ public static class NewsFeedService
 {
     private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(6) };
 
+    /// <summary>String value of a JSON element, or null when it isn't a JSON
+    /// string — GetString() throws on numbers/nulls and would discard the
+    /// whole feed over one malformed field.</summary>
+    private static string? TryGetString(JsonElement el)
+        => el.ValueKind == JsonValueKind.String ? el.GetString() : null;
+
     /// <summary>Refresh news for every game with a known feed. Returns games updated.</summary>
     public static async Task<int> RefreshAsync(ConfigService config, CancellationToken ct = default)
     {
@@ -100,11 +106,11 @@ public static class NewsFeedService
                 if (!item.TryGetProperty("title", out var titleEl) ||
                     !item.TryGetProperty("id", out var idEl))
                     continue;
-                string title = titleEl.GetString() ?? "";
+                string title = TryGetString(titleEl) ?? "";
                 if (string.IsNullOrWhiteSpace(title)) continue;
                 string date = "";
                 if (item.TryGetProperty("publish_date", out var dateEl) &&
-                    DateTime.TryParse(dateEl.GetString(), CultureInfo.InvariantCulture,
+                    DateTime.TryParse(TryGetString(dateEl), CultureInfo.InvariantCulture,
                         DateTimeStyles.AssumeLocal, out var when))
                     date = when.ToString("MM/dd", CultureInfo.InvariantCulture);
                 result.Add(new NewsItem
@@ -112,7 +118,7 @@ public static class NewsFeedService
                     Text = title,
                     Date = date,
                     Tab = tab,
-                    Url = $"https://silverpalace.elementagames.com/en-us/newsDetail?id={idEl.GetString()}",
+                    Url = $"https://silverpalace.elementagames.com/en-us/newsDetail?id={TryGetString(idEl)}",
                 });
             }
         }
@@ -184,11 +190,11 @@ public static class NewsFeedService
                 if (!item.TryGetProperty("sTitle", out var titleEl) ||
                     !item.TryGetProperty("iInfoId", out var idEl) || !idEl.TryGetInt64(out var id))
                     continue;
-                string title = titleEl.GetString() ?? "";
+                string title = TryGetString(titleEl) ?? "";
                 if (string.IsNullOrWhiteSpace(title)) continue;
                 string date = "";
                 if (item.TryGetProperty("dtStartTime", out var dateEl) &&
-                    DateTime.TryParse(dateEl.GetString(), CultureInfo.InvariantCulture,
+                    DateTime.TryParse(TryGetString(dateEl), CultureInfo.InvariantCulture,
                         DateTimeStyles.AssumeLocal, out var when))
                     date = when.ToString("MM/dd", CultureInfo.InvariantCulture);
                 result.Add(new NewsItem
@@ -225,11 +231,11 @@ public static class NewsFeedService
                 if (!item.TryGetProperty("sTitle", out var titleEl) ||
                     !item.TryGetProperty("iInfoId", out var idEl) || !idEl.TryGetInt64(out var id))
                     continue;
-                string title = titleEl.GetString() ?? "";
+                string title = TryGetString(titleEl) ?? "";
                 if (string.IsNullOrWhiteSpace(title)) continue;
                 string date = "";
                 if (item.TryGetProperty("dtStartTime", out var dateEl) &&
-                    DateTime.TryParse(dateEl.GetString(), CultureInfo.InvariantCulture,
+                    DateTime.TryParse(TryGetString(dateEl), CultureInfo.InvariantCulture,
                         DateTimeStyles.AssumeLocal, out var when))
                     date = when.ToString("MM/dd", CultureInfo.InvariantCulture);
                 result.Add(new NewsItem
@@ -257,16 +263,16 @@ public static class NewsFeedService
         foreach (var item in items.EnumerateArray())
         {
             if (item.TryGetProperty("feedlabel", out var feed) &&
-                !string.Equals(feed.GetString(), "Community Announcements", StringComparison.OrdinalIgnoreCase))
+                !string.Equals(TryGetString(feed), "Community Announcements", StringComparison.OrdinalIgnoreCase))
                 continue;
             if (!item.TryGetProperty("title", out var titleEl) || !item.TryGetProperty("url", out var urlEl))
                 continue;
-            string title = titleEl.GetString() ?? "";
-            string url = urlEl.GetString() ?? "";
+            string title = TryGetString(titleEl) ?? "";
+            string url = TryGetString(urlEl) ?? "";
             if (string.IsNullOrWhiteSpace(title) || string.IsNullOrWhiteSpace(url)) continue;
             string date = "";
             if (item.TryGetProperty("date", out var dateEl) && dateEl.TryGetInt64(out var unix))
-                date = DateTimeOffset.FromUnixTimeSeconds(unix)
+                date = DateTimeOffset.FromUnixTimeSeconds(unix).ToLocalTime()
                     .ToString("MM/dd", CultureInfo.InvariantCulture);
             // Split the single Steam feed the way launcher tabs do:
             // maintenance/patch posts are Notices, event posts are Events.

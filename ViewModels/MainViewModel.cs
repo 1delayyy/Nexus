@@ -47,8 +47,11 @@ public class MainViewModel : ViewModelBase
         RefreshNewsInBackground();
     }
 
+    private bool _newsRefreshRunning;
     private void RefreshNewsInBackground()
     {
+        if (_newsRefreshRunning) return; // startup + rescan must not overlap
+        _newsRefreshRunning = true;
         _ = Task.Run(async () =>
         {
             try
@@ -65,6 +68,7 @@ public class MainViewModel : ViewModelBase
                 }
             }
             catch { /* feed is best-effort; curated news stays */ }
+            finally { _newsRefreshRunning = false; }
         });
     }
 
@@ -92,21 +96,6 @@ public class MainViewModel : ViewModelBase
         foreach (var g in Games) g.IsSelected = ReferenceEquals(g, card);
         SelectedGame = card;
     }
-
-    // ----- download / bandwidth settings -----
-    public bool DownloadLimitEnabled
-    {
-        get => _config.Config.Download.LimitEnabled;
-        set { _config.Config.Download.LimitEnabled = value; _config.Save(); OnPropertyChanged(); OnPropertyChanged(nameof(DownloadSpeedLabel)); }
-    }
-
-    public double DownloadSpeed
-    {
-        get => _config.Config.Download.MaxSpeedMbps;
-        set { _config.Config.Download.MaxSpeedMbps = value; _config.Save(); OnPropertyChanged(); OnPropertyChanged(nameof(DownloadSpeedLabel)); }
-    }
-
-    public string DownloadSpeedLabel => DownloadLimitEnabled ? $"Capped at {DownloadSpeed:F0} MB/s" : "Unlimited";
 
     public string Title => "NEXUS";
     public string Subtitle => "Your gacha library, one click away.";
@@ -192,6 +181,10 @@ public class MainViewModel : ViewModelBase
 
     private void RebuildCards()
     {
+        // Rebuilding replaces live cards: an in-flight launch (IsBusy) would
+        // lose its state and could be launched twice. Defer until it settles.
+        if (Games.Any(g => g.IsBusy)) return;
+        string? selectedId = SelectedGame?.Id;
         Games.Clear();
         foreach (var game in _config.Config.Games)
         {
@@ -201,6 +194,11 @@ public class MainViewModel : ViewModelBase
             card.SelectHandler = () => SelectGame(card);
             Games.Add(card);
         }
+        // Keep the user on the game they were viewing when possible.
+        var keep = Games.FirstOrDefault(g => g.Id == selectedId);
+        if (keep is not null) SelectGame(keep);
+        else if (Games.Count > 0) SelectGame(Games[0]);
+        else SelectedGame = null;
     }
 
     private bool _isScanning;
