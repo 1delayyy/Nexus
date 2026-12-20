@@ -56,6 +56,10 @@ public sealed class GameSignature
 
     /// <summary>Short qualifier for the Top Up menu (e.g. "In-game shop only").</summary>
     public string? TopUpNote { get; init; }
+
+    /// <summary>The game exe needs its launcher's session/monitor handshake and
+    /// exits shortly after a direct launch — Auto launches must use the launcher.</summary>
+    public bool RequiresLauncher { get; init; }
 }
 
 public static class GameSignatures
@@ -119,6 +123,9 @@ public static class GameSignatures
             Publishers = new[] { "Hero Entertainment", "Pape Games" },
             LauncherExeNames = new[] { "Launcher.exe", "SilverPalaceLauncherGlobal.exe" },
             GameExeNames = new[] { "SilverPalaceClient.exe" },
+            // Direct exe exits ~15s after start (launcher/monitor handshake);
+            // Auto launches go through Launcher.exe instead.
+            RequiresLauncher = true,
             BundledArt = @"Assets\art\silverpalace.jpg", BundledLogo = @"Assets\logos\silverpalace.png",
             HomeHeadline = "Silver Palace",
             DownloadUrl = "https://silverpalace.elementagames.com/en-us",

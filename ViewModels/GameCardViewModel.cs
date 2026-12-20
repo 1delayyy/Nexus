@@ -529,7 +529,14 @@ public class GameCardViewModel : ViewModelBase
     public void RefreshRunning()
     {
         bool running = LaunchService.IsRunning(SelectedOption, out _);
-        if (running != IsRunning) IsRunning = running;
+        if (running != IsRunning)
+        {
+            bool wasRunning = IsRunning;
+            IsRunning = running;
+            // Don't leave "X is running." on screen after the game exits.
+            if (wasRunning && !running && StatusText.EndsWith("is running.", StringComparison.OrdinalIgnoreCase))
+                StatusText = "";
+        }
 
         bool launcherRunning = LaunchService.IsLauncherRunning(SelectedOption);
         if (!launcherRunning)

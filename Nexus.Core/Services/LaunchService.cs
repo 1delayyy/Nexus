@@ -15,7 +15,7 @@ public enum LaunchResult
 public class LaunchService
 {
     private const int SettleMs = 12000;        // wait for a direct launch to prove itself
-    private const int StabilityMs = 2500;      // confirm the game stays alive
+    private const int StabilityMs = 10000;     // keep watching after first sight: games that die shortly after start must fall back
     private const int PollStepMs = 500;
     private const int LauncherWindowWaitMs = 12000;
     private const int BackgroundWatchMs = 10 * 60 * 1000; // give up waiting for the game to appear after 10 min
@@ -417,6 +417,11 @@ public class LaunchService
             if (strategy == LaunchStrategy.Hidden)
                 return await LaunchHiddenAsync(option, game, report, ct);
 
+            // The exe needs the launcher's session/monitor handshake and
+            // exits shortly after a direct start (e.g. Silver Palace).
+            if (strategy == LaunchStrategy.Auto && option.PreferLauncher && option.HasLauncher)
+                return await LaunchHiddenAsync(option, game, report, ct);
+
             if (strategy == LaunchStrategy.Direct)
                 return await LaunchDirectAsync(option, game, report, ct, allowFallback: false);
 
@@ -459,9 +464,18 @@ public class LaunchService
         int pid = await WaitForGameAsync(option, SettleMs, ct);
         if (pid != 0)
         {
-            // Give it a moment to make sure it isn't an immediate crash-exit.
-            await Task.Delay(StabilityMs, ct);
-            if (IsRunning(option, out _))
+            // Watch it for a while: some games start, then exit once they
+            // realise they were launched without the official launcher.
+            // Only count it as started if it survives the whole window.
+            bool survived = true;
+            int watched = 0;
+            while (watched < StabilityMs && !ct.IsCancellationRequested)
+            {
+                await Task.Delay(PollStepMs, ct);
+                watched += PollStepMs;
+                if (!IsRunning(option, out _)) { survived = false; break; }
+            }
+            if (survived)
             {
                 report($"{game.Name} is running.");
                 return LaunchResult.Started;

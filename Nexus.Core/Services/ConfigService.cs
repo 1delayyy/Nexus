@@ -177,6 +177,14 @@ public class ConfigService
                 counter++;
             }
 
+            // Backfill launcher preference for installs found before the
+            // signature required it (existing options are deduped, not rebuilt).
+            if (sig.RequiresLauncher)
+            {
+                foreach (var o in game.Options)
+                    if (o.Mode == LaunchMode.Exe && !o.PreferLauncher) { o.PreferLauncher = true; changed = true; }
+            }
+
             if (harvester.Harvest(game, d.Installs)) changed = true;
             if (!Config.User.ContainsKey(game.Id))
                 Config.User[game.Id] = new GameUserSetting { SelectedOption = game.DefaultOption };
@@ -364,6 +372,7 @@ public class ConfigService
             LauncherExe = install.LauncherExe,
             LauncherArgs = sig.LauncherArgs,
             LauncherProcessNames = sig.LauncherExeNames.Select(n => Path.GetFileNameWithoutExtension(n)).ToList(),
+            PreferLauncher = sig.RequiresLauncher,
             WatchProcesses = (install.GameExe is not null
                 ? new[] { Path.GetFileNameWithoutExtension(install.GameExe) }
                 : Array.Empty<string>()).ToList(),

@@ -54,6 +54,11 @@ public class LaunchOption
     [JsonPropertyName("launcherProcessNames")]
     public List<string> LauncherProcessNames { get; set; } = new();
 
+    /// <summary>Auto launches use the official launcher instead of the game
+    /// exe (the exe needs the launcher's session handshake and exits early).</summary>
+    [JsonPropertyName("preferLauncher")]
+    public bool PreferLauncher { get; set; }
+
     /// <summary>When true, Nexus sets HdrRegistryValue under HdrRegistryKey (HKCU) to 1 before launching, then starts the game directly.</summary>
     [JsonPropertyName("hdrEnabled")]
     public bool HdrEnabled { get; set; }
