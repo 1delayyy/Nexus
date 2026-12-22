@@ -1,4 +1,5 @@
-﻿using System.Diagnostics;
+﻿using System.ComponentModel;
+using System.Diagnostics;
 using System.Windows;
 using System.Windows.Input;
 using Nexus.Services;
@@ -13,8 +14,9 @@ public partial class MainWindow : Window
         InitializeComponent();
 
         var config = new ConfigService();
-        var launch = new LaunchService();
-        var vm = new MainViewModel(config, launch);
+        var diagnostics = new LaunchDiagnosticsService();
+        var launch = new LaunchService(diagnostics);
+        var vm = new MainViewModel(config, launch, diagnostics);
         vm.TopUpRequested += NavigateTopUp;
         DataContext = vm;
 
@@ -68,6 +70,14 @@ public partial class MainWindow : Window
         if (_topUpWebViewReady) TopUpWebView.Reload();
     }
 
+    protected override void OnClosing(CancelEventArgs e)
+    {
+        // Commit any in-memory play session before the process exits; the next
+        // launch then starts a fresh session instead of counting old time twice.
+        if (DataContext is MainViewModel vm) vm.FinalizeRuntimeSessions();
+        base.OnClosing(e);
+    }
+
     private void MinimizeClick(object sender, RoutedEventArgs e) => WindowState = WindowState.Minimized;
 
     private void MaximizeClick(object sender, RoutedEventArgs e)
@@ -93,5 +103,6 @@ public partial class MainWindow : Window
         if (vm.IsTopUpOpen) { vm.IsTopUpOpen = false; e.Handled = true; }
         else if (vm.IsTopUpPickerOpen) { vm.IsTopUpPickerOpen = false; e.Handled = true; }
         else if (vm.IsSettingsOpen) { vm.IsSettingsOpen = false; e.Handled = true; }
+        else if (vm.IsWorkspaceOpen) { vm.NavigateCommand.Execute("game"); e.Handled = true; }
     }
 }

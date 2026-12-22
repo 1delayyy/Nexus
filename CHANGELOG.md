@@ -4,6 +4,45 @@ All notable changes to Nexus are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.2.0] — 2026-12-22
+
+### Added
+
+- **Library insights dashboard** with installed/catalogue counts, installed
+  storage, total play time, last-played timestamps, and per-game details.
+- **Game update centre** with installed version/option details and buttons for
+  each publisher's official updater, store, or download page. Nexus does not
+  claim an update is available without evidence from the official flow.
+- **Unified news and events inbox** with game/category/search/watch filters,
+  persistent read state, and notifications for newly arrived posts from watched
+  games. The notification banner opens the inbox.
+- **Named per-game launch profiles** for install/HDR option, launch strategy,
+  focus behavior, window treatment, window dimensions, and custom direct-launch
+  arguments. Profiles are saved in the existing atomic `config.json`.
+- **Structured launch diagnostics and recovery**: JSONL launch history under
+  `%APPDATA%\Nexus\diagnostics`, phase/error/process details, log-folder access,
+  and one-click retry through the official launcher.
+
+### Fixed
+
+- Silver Palace now uses its official launcher for Auto launches, including
+  seeded installs; direct launches still watch for early exit and fall back when
+  permitted (commit `b035168`).
+- News refreshes update cards in place and preserve the selected game, running
+  state, and play-time session instead of resetting them.
+- Diagnostics initialization and launch logging are best-effort and cannot
+  prevent Nexus from starting or launching a game.
+- Diagnostics retries preserve the recorded install option, respect the normal
+  running/HDR launch preflight, and report official-launcher handoffs accurately.
+- Play-time sessions are process-ID aware, survive install-option switches, and
+  are finalized when Nexus closes.
+- News IDs stay stable when a publisher changes mutable post metadata; feed
+  failures are reported separately instead of being shown as a successful refresh.
+- Replacement HDR INI backups are keyed to the exact target file, and explicit
+  fullscreen window profiles stay on the game's current monitor.
+- Empty or stale selected install options are repaired during configuration
+  migration and detection instead of silently launching another route.
+
 ## [1.1.0] — 2026-12-20
 
 ### Added

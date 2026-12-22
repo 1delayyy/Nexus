@@ -22,8 +22,14 @@ public class ConfigService
     private readonly object _saveLock = new();
 
     public ConfigService()
+        : this(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Nexus"))
     {
-        ConfigDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Nexus");
+    }
+
+    /// <summary>Create a service rooted at an explicit config directory (useful for isolated tests).</summary>
+    public ConfigService(string configDir)
+    {
+        ConfigDir = configDir;
         ConfigPath = Path.Combine(ConfigDir, "config.json");
         Directory.CreateDirectory(ConfigDir);
     }
@@ -57,15 +63,21 @@ public class ConfigService
         Config.Games ??= new List<GameDefinition>();
         Config.User ??= new Dictionary<string, GameUserSetting>();
         Config.Download ??= new DownloadSettings();
+        Config.ReadNewsIds ??= new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        Config.NotifiedNewsIds ??= new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        Config.Games = Config.Games.Where(game => game is not null).ToList();
         foreach (var g in Config.Games)
         {
             g.Home ??= new LauncherHome();
             g.Home.Tabs ??= new List<string>();
             g.Home.News ??= new List<NewsItem>();
+            g.Home.News = g.Home.News.Where(news => news is not null).ToList();
             g.Home.Social ??= new List<string>();
             g.Home.SocialLinks ??= new List<SocialLink>();
+            g.Home.SocialLinks = g.Home.SocialLinks.Where(link => link is not null).ToList();
             g.Home.EventBanners ??= new List<string>();
             g.Options ??= new List<LaunchOption>();
+            g.Options = g.Options.Where(option => option is not null).ToList();
             foreach (var o in g.Options)
             {
                 o.LauncherProcessNames ??= new List<string>();
@@ -74,12 +86,21 @@ public class ConfigService
             }
         }
 
-        // Make sure every game has a user setting entry.
+        // Make sure every game has a user setting entry and migrate new fields.
         foreach (var g in Config.Games)
         {
-            if (!Config.User.ContainsKey(g.Id))
-                Config.User[g.Id] = new GameUserSetting { SelectedOption = g.DefaultOption };
+            var setting = GetSetting(g);
+            setting.Profiles ??= new List<LaunchProfile>();
+            setting.Profiles = setting.Profiles.Where(profile => profile is not null).ToList();
+            setting.CustomArguments ??= "";
+            setting.UpdateStatus ??= "";
         }
+        RepairInvalidOptionSelections();
+        NewsFeedService.EnsureNewsIds(Config);
+        BackfillLauncherRequirements();
+        // Persist migrated defaults and deterministic news IDs immediately;
+        // otherwise an older config can remain schema-less until another change.
+        Save();
     }
 
     /// <summary>Atomic, locked write: serialize to a temp file, then replace.
@@ -203,6 +224,11 @@ public class ConfigService
             changed = true;
         }
 
+        // Seeded installs (not only newly detected ones) also need the
+        // launcher-required backfill, e.g. Silver Palace's standard option.
+        if (BackfillLauncherRequirements()) changed = true;
+        if (RepairInvalidOptionSelections()) changed = true;
+
         if (EnsureHdrOptions()) changed = true;
 
         if (changed) Save();
@@ -284,6 +310,7 @@ public class ConfigService
         LauncherExe = src.LauncherExe,
         LauncherArgs = src.LauncherArgs,
         LauncherProcessNames = new List<string>(src.LauncherProcessNames),
+        PreferLauncher = src.PreferLauncher,
         SteamAppId = src.SteamAppId,
         WatchProcesses = new List<string>(src.WatchProcesses),
     };
@@ -373,19 +400,69 @@ public class ConfigService
             LauncherArgs = sig.LauncherArgs,
             LauncherProcessNames = sig.LauncherExeNames.Select(n => Path.GetFileNameWithoutExtension(n)).ToList(),
             PreferLauncher = sig.RequiresLauncher,
-            WatchProcesses = (install.GameExe is not null
-                ? new[] { Path.GetFileNameWithoutExtension(install.GameExe) }
-                : Array.Empty<string>()).ToList(),
+            WatchProcesses = install.GameExe is not null
+                ? new[] { Path.GetFileNameWithoutExtension(install.GameExe) }.ToList()
+                : sig.GameExeNames.Select(name => Path.GetFileNameWithoutExtension(name)).ToList(),
         };
+    }
+
+    /// <summary>
+    /// Backfill launch requirements for options that predate the catalogue
+    /// signature. This runs during migration and every detection merge so a
+    /// seeded or previously saved install cannot silently bypass its launcher.
+    /// </summary>
+    private bool BackfillLauncherRequirements()
+    {
+        bool changed = false;
+        foreach (var sig in GameSignatures.All.Where(s => s.RequiresLauncher))
+        {
+            var game = Config.Games.FirstOrDefault(g =>
+                string.Equals(g.Id, sig.Id, StringComparison.OrdinalIgnoreCase));
+            if (game is null) continue;
+            foreach (var option in game.Options.Where(o => o.Mode == LaunchMode.Exe && !o.PreferLauncher))
+            {
+                option.PreferLauncher = true;
+                changed = true;
+            }
+        }
+        return changed;
+    }
+
+    /// <summary>
+    /// Repair an empty or stale selected install option so launch and UI actions
+    /// do not silently fall back to a different route.
+    /// </summary>
+    private bool RepairInvalidOptionSelections()
+    {
+        bool changed = false;
+        foreach (var game in Config.Games)
+        {
+            if (game.Options.Count == 0) continue;
+            var setting = GetSetting(game);
+            bool valid = !string.IsNullOrWhiteSpace(setting.SelectedOption) &&
+                         game.Options.Any(option => string.Equals(
+                             option.Id, setting.SelectedOption, StringComparison.OrdinalIgnoreCase));
+            if (valid) continue;
+
+            setting.SelectedOption = game.Options.Any(option => string.Equals(
+                    option.Id, game.DefaultOption, StringComparison.OrdinalIgnoreCase))
+                ? game.DefaultOption
+                : game.Options[0].Id;
+            changed = true;
+        }
+        return changed;
     }
 
     public GameUserSetting GetSetting(GameDefinition game)
     {
-        if (!Config.User.TryGetValue(game.Id, out var s))
+        if (!Config.User.TryGetValue(game.Id, out var s) || s is null)
         {
             s = new GameUserSetting { SelectedOption = game.DefaultOption };
             Config.User[game.Id] = s;
         }
+        s.Profiles ??= new List<LaunchProfile>();
+        s.CustomArguments ??= "";
+        s.UpdateStatus ??= "";
         return s;
     }
 
@@ -595,6 +672,7 @@ public class ConfigService
                     WorkingDir = @"D:\games\SilverPalaceLauncherGlobal\Silver Palace",
                     LauncherExe = @"D:\games\SilverPalaceLauncherGlobal\Launcher.exe",
                     LauncherProcessNames = { "Launcher", "SilverPalaceLauncherGlobal" },
+                    PreferLauncher = true,
                     WatchProcesses = { "SilverPalaceClient" },
                 },
             },

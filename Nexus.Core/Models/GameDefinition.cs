@@ -22,6 +22,51 @@ public enum LaunchStrategy
     Hidden,
 }
 
+/// <summary>Optional window treatment applied after a game window appears.</summary>
+public enum LaunchWindowMode
+{
+    /// <summary>Leave the game's own window settings untouched.</summary>
+    Default,
+    Windowed,
+    Borderless,
+    Fullscreen,
+}
+
+/// <summary>A reusable per-game launch configuration.</summary>
+public class LaunchProfile
+{
+    [JsonPropertyName("id")]
+    public string Id { get; set; } = "";
+
+    [JsonPropertyName("name")]
+    public string Name { get; set; } = "";
+
+    [JsonPropertyName("selectedOption")]
+    public string? SelectedOption { get; set; }
+
+    [JsonPropertyName("strategy")]
+    public LaunchStrategy Strategy { get; set; } = LaunchStrategy.Auto;
+
+    [JsonPropertyName("focusWhenRunning")]
+    public bool FocusWhenRunning { get; set; } = true;
+
+    /// <summary>Use the verified HDR twin of SelectedOption when true.</summary>
+    [JsonPropertyName("hdrEnabled")]
+    public bool HdrEnabled { get; set; }
+
+    [JsonPropertyName("windowMode")]
+    public LaunchWindowMode WindowMode { get; set; } = LaunchWindowMode.Default;
+
+    [JsonPropertyName("width")]
+    public int Width { get; set; } = 1280;
+
+    [JsonPropertyName("height")]
+    public int Height { get; set; } = 720;
+
+    [JsonPropertyName("customArguments")]
+    public string CustomArguments { get; set; } = "";
+}
+
 /// <summary>One concrete way a game can be installed / launched on this PC.</summary>
 public class LaunchOption
 {
@@ -183,19 +228,31 @@ public class GameDefinition
     public string? TopUpNote { get; set; }
 
     public LaunchOption? GetOption(string? id)
-        => Options.FirstOrDefault(o => string.Equals(o.Id, id, StringComparison.OrdinalIgnoreCase))
-           ?? Options.FirstOrDefault(o => string.Equals(o.Id, DefaultOption, StringComparison.OrdinalIgnoreCase))
-           ?? Options.FirstOrDefault();
+    {
+        if (!string.IsNullOrWhiteSpace(id))
+            return Options.FirstOrDefault(o => string.Equals(o.Id, id, StringComparison.OrdinalIgnoreCase));
+
+        return Options.FirstOrDefault(o => string.Equals(o.Id, DefaultOption, StringComparison.OrdinalIgnoreCase))
+               ?? Options.FirstOrDefault();
+    }
 }
 
 /// <summary>A single news / announcement row.</summary>
 public class NewsItem
 {
+    /// <summary>Stable identity used for read state and notifications.</summary>
+    [JsonPropertyName("id")]
+    public string Id { get; set; } = "";
+
     [JsonPropertyName("text")]
     public string Text { get; set; } = "";
 
     [JsonPropertyName("date")]
     public string Date { get; set; } = "";
+
+    /// <summary>Real publication time when the publisher supplied one.</summary>
+    [JsonPropertyName("publishedUtc")]
+    public DateTimeOffset? PublishedUtc { get; set; }
 
     /// <summary>Which launcher tab this row belongs to ("" = shown under every tab).</summary>
     [JsonPropertyName("tab")]
@@ -302,6 +359,49 @@ public class GameUserSetting
     /// <summary>Bring the game window to the front if it is already running.</summary>
     [JsonPropertyName("focusWhenRunning")]
     public bool FocusWhenRunning { get; set; } = true;
+
+    /// <summary>Named launch profiles saved for this game.</summary>
+    [JsonPropertyName("profiles")]
+    public List<LaunchProfile> Profiles { get; set; } = new();
+
+    [JsonPropertyName("activeProfileId")]
+    public string? ActiveProfileId { get; set; }
+
+    /// <summary>Effective profile values used by LaunchService.</summary>
+    [JsonPropertyName("windowMode")]
+    public LaunchWindowMode WindowMode { get; set; } = LaunchWindowMode.Default;
+
+    [JsonPropertyName("width")]
+    public int Width { get; set; } = 1280;
+
+    [JsonPropertyName("height")]
+    public int Height { get; set; } = 720;
+
+    [JsonPropertyName("customArguments")]
+    public string CustomArguments { get; set; } = "";
+
+    /// <summary>Follow this game's posts in the unified news inbox.</summary>
+    [JsonPropertyName("watchNews")]
+    public bool WatchNews { get; set; }
+
+    /// <summary>Library insights and official-update metadata.</summary>
+    [JsonPropertyName("lastPlayedUtc")]
+    public DateTime? LastPlayedUtc { get; set; }
+
+    [JsonPropertyName("totalPlayMilliseconds")]
+    public long TotalPlayMilliseconds { get; set; }
+
+    [JsonPropertyName("installSizeBytes")]
+    public long InstallSizeBytes { get; set; }
+
+    [JsonPropertyName("installSizeCalculatedUtc")]
+    public DateTime? InstallSizeCalculatedUtc { get; set; }
+
+    [JsonPropertyName("lastUpdateCheckUtc")]
+    public DateTime? LastUpdateCheckUtc { get; set; }
+
+    [JsonPropertyName("updateStatus")]
+    public string UpdateStatus { get; set; } = "";
 }
 
 /// <summary>Download / bandwidth settings (mirrors the speed limiter in other launchers).</summary>
@@ -330,4 +430,11 @@ public class AppConfig
     /// <summary>When true, only auto-detected (installed) games are shown in the library.</summary>
     [JsonPropertyName("installedOnly")]
     public bool InstalledOnly { get; set; } = false;
+
+    /// <summary>Persistent inbox state; feed refreshes never erase these IDs.</summary>
+    [JsonPropertyName("readNewsIds")]
+    public HashSet<string> ReadNewsIds { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+
+    [JsonPropertyName("notifiedNewsIds")]
+    public HashSet<string> NotifiedNewsIds { get; set; } = new(StringComparer.OrdinalIgnoreCase);
 }

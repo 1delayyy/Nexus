@@ -4,6 +4,7 @@
         xmlns:m="clr-namespace:Nexus.Models;assembly=Nexus.Core"
         xmlns:wv2="clr-namespace:Microsoft.Web.WebView2.Wpf;assembly=Microsoft.Web.WebView2.Wpf"
         xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
+        xmlns:views="clr-namespace:Nexus.Views"
         Title="Nexus"
         Width="1280" Height="720" MinWidth="960" MinHeight="560"
         WindowStartupLocation="CenterScreen"
@@ -152,7 +153,7 @@
         </Grid.ColumnDefinitions>
 
         <!-- ============ Splash art: main area only, never under the sidebar ============ -->
-        <Grid Grid.Column="1">
+        <Grid Grid.Column="1" Visibility="{Binding IsGamePageVisible, Converter={StaticResource BoolToVis}}">
             <Border>
                 <Border.Background>
                     <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
@@ -229,15 +230,25 @@
                     </ItemsControl>
                 </ScrollViewer>
 
-                <Button Grid.Row="2" Style="{StaticResource IconButton}" Content="&#xE713;"
-                        Command="{Binding SettingsCommand}" ToolTip="Settings"
-                        HorizontalAlignment="Center" Margin="0,10,0,0"
-                        shell:WindowChrome.IsHitTestVisibleInChrome="True"/>
+                <StackPanel Grid.Row="2" HorizontalAlignment="Center" Margin="0,8,0,0">
+                    <Button Style="{StaticResource IconButton}" Content="&#xE8A4;" Margin="0,2"
+                            Command="{Binding NavigateCommand}" CommandParameter="library" ToolTip="Library insights"/>
+                    <Button Style="{StaticResource IconButton}" Content="&#xE72C;" Margin="0,2"
+                            Command="{Binding NavigateCommand}" CommandParameter="updates" ToolTip="Game updates"/>
+                    <Button Style="{StaticResource IconButton}" Content="&#xE7C3;" Margin="0,2"
+                            Command="{Binding NavigateCommand}" CommandParameter="news" ToolTip="News &amp; events"/>
+                    <Button Style="{StaticResource IconButton}" Content="&#xE9D9;" Margin="0,2"
+                            Command="{Binding NavigateCommand}" CommandParameter="diagnostics" ToolTip="Launch diagnostics"/>
+                    <Button Style="{StaticResource IconButton}" Content="&#xE70F;" Margin="0,2"
+                            Command="{Binding NavigateCommand}" CommandParameter="game" ToolTip="Current game"/>
+                    <Button Style="{StaticResource IconButton}" Content="&#xE713;" Margin="0,2"
+                            Command="{Binding SettingsCommand}" ToolTip="Settings"/>
+                </StackPanel>
             </Grid>
         </Border>
 
         <!-- ============ Launcher page: splash art + reactive launcher controls ============ -->
-        <Grid Grid.Column="1">
+        <Grid Grid.Column="1" Visibility="{Binding IsGamePageVisible, Converter={StaticResource BoolToVis}}">
             <!-- readability gradient over the splash -->
             <Border>
                 <Border.Background>
@@ -525,6 +536,12 @@
                                     <Button Content="Check for updates" Style="{StaticResource PillButton}" Margin="0,12,0,0"
                                             Command="{Binding SelectedGame.CheckUpdatesCommand}"
                                             ToolTip="Open the official launcher to check for / download updates"/>
+                                    <Button Content="Retry via official launcher" Style="{StaticResource PillButton}" Margin="0,6,0,0"
+                                            Command="{Binding SelectedGame.RetryWithLauncherCommand}"
+                                            IsEnabled="{Binding SelectedGame.CanRetry}"
+                                            ToolTip="Use the official launcher as a recovery path"/>
+                                    <Button Content="Launch diagnostics" Style="{StaticResource PillButton}" Margin="0,6,0,0"
+                                            Command="{Binding NavigateCommand}" CommandParameter="diagnostics"/>
                                     <Button Content="Download / Install game" Style="{StaticResource PillButton}" Margin="0,6,0,0"
                                             Command="{Binding SelectedGame.InstallCommand}"
                                             ToolTip="Opens the Steam page, then Epic, then the official download page"/>
@@ -600,6 +617,19 @@
                     Padding="14,9" FontSize="13" FontWeight="SemiBold"
                     Command="{Binding TopUpPickerCommand}" ToolTip="Official top-up websites"/>
         </Grid>
+
+        <!-- ============ Global library / updates / news / diagnostics workspace ============ -->
+        <views:WorkspaceView Grid.Column="1"
+                             Visibility="{Binding IsWorkspaceOpen, Converter={StaticResource BoolToVis}}"/>
+
+        <!-- WindowStyle=None still needs controls on the global workspace pages. -->
+        <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Top"
+                    Margin="0,8,10,0" Panel.ZIndex="30" shell:WindowChrome.IsHitTestVisibleInChrome="True"
+                    Visibility="{Binding IsWorkspaceOpen, Converter={StaticResource BoolToVis}}">
+            <Button Style="{StaticResource IconButton}" Content="&#xE921;" Click="MinimizeClick" ToolTip="Minimize"/>
+            <Button Style="{StaticResource IconButton}" Content="&#xE922;" Click="MaximizeClick" ToolTip="Maximize"/>
+            <Button Style="{StaticResource CloseIconButton}" Content="&#xE8BB;" Click="CloseClick" ToolTip="Close"/>
+        </StackPanel>
 
         <!-- ============ Embedded top-up view (stays inside Nexus) ============ -->
         <Grid Grid.ColumnSpan="2" Visibility="{Binding IsTopUpOpen, Converter={StaticResource BoolToVis}}">
@@ -737,6 +767,41 @@
                                                             <DataTemplate><TextBlock Text="{Binding Label}" VerticalAlignment="Center"/></DataTemplate>
                                                         </ComboBox.ItemTemplate>
                                                     </ComboBox>
+                                                    <StackPanel Margin="0,12,0,0" Visibility="{Binding HasOptions, Converter={StaticResource BoolToVis}}">
+                                                        <TextBlock Text="LAUNCH PROFILE" FontSize="10" FontWeight="SemiBold" Foreground="#8A93A6" Margin="0,0,0,4"/>
+                                                        <ComboBox Style="{StaticResource DarkComboBox}" ItemsSource="{Binding Profiles}"
+                                                                  SelectedValuePath="Id" SelectedValue="{Binding SelectedProfileId}">
+                                                            <ComboBox.ItemTemplate>
+                                                                <DataTemplate><TextBlock Text="{Binding Name}"/></DataTemplate>
+                                                            </ComboBox.ItemTemplate>
+                                                        </ComboBox>
+                                                        <WrapPanel Margin="0,6,0,0">
+                                                            <Button Content="Apply" Style="{StaticResource PillButton}" Margin="0,0,6,6"
+                                                                    Command="{Binding ApplyProfileCommand}" CommandParameter="{Binding SelectedProfileId}"/>
+                                                            <Button Content="Delete" Style="{StaticResource PillButton}" Margin="0,0,6,6"
+                                                                    Command="{Binding DeleteProfileCommand}" CommandParameter="{Binding SelectedProfileId}"/>
+                                                        </WrapPanel>
+                                                        <TextBox Text="{Binding ProfileName, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,0,6"
+                                                                 ToolTip="Name for the next saved profile"/>
+                                                        <CheckBox Content="Include verified HDR option" IsChecked="{Binding ProfileHdrEnabled}"
+                                                                  Foreground="{StaticResource TextPrimaryBrush}" FontSize="11" Margin="0,0,0,6"/>
+                                                        <TextBlock Text="WINDOW PROFILE" FontSize="10" FontWeight="SemiBold" Foreground="#8A93A6" Margin="0,4,0,4"/>
+                                                        <ComboBox Style="{StaticResource DarkComboBox}" ItemsSource="{Binding WindowModes}"
+                                                                  SelectedValuePath="Value" SelectedValue="{Binding SelectedWindowMode}">
+                                                            <ComboBox.ItemTemplate><DataTemplate><TextBlock Text="{Binding Label}"/></DataTemplate></ComboBox.ItemTemplate>
+                                                        </ComboBox>
+                                                        <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
+                                                            <TextBox Text="{Binding WindowWidth, UpdateSourceTrigger=LostFocus}" Width="76" ToolTip="Window width"/>
+                                                            <TextBlock Text="×" VerticalAlignment="Center" Margin="6,0" Foreground="#8A93A6"/>
+                                                            <TextBox Text="{Binding WindowHeight, UpdateSourceTrigger=LostFocus}" Width="76" ToolTip="Window height"/>
+                                                        </StackPanel>
+                                                        <TextBox Text="{Binding CustomArguments, UpdateSourceTrigger=LostFocus}" Margin="0,6,0,4"
+                                                                 ToolTip="Additional arguments for direct launches"/>
+                                                        <TextBlock Text="Custom arguments are appended to direct launches. Window size is best-effort; in-game resolution stays under the game's own settings."
+                                                                   FontSize="10" Foreground="#8A93A6" TextWrapping="Wrap"/>
+                                                        <Button Content="Save current as profile" Style="{StaticResource PillButton}" Margin="0,8,0,0"
+                                                                Command="{Binding SaveProfileCommand}" HorizontalAlignment="Left"/>
+                                                    </StackPanel>
                                                     <TextBlock Text="{Binding HdrNote}" FontSize="11" Foreground="#D8DEEB"
                                                                TextWrapping="Wrap" Margin="0,10,0,0"
                                                                Visibility="{Binding IsHdrOption, Converter={StaticResource BoolToVis}}"/>
@@ -762,6 +827,23 @@
                     <Button Grid.Row="2" Content="Open config folder" Command="{Binding OpenConfigCommand}"
                             Style="{StaticResource PillButton}" HorizontalAlignment="Left" Margin="0,14,0,0"/>
                 </Grid>
+            </Border>
+        </Grid>
+
+        <!-- Watched-game news notification banner -->
+        <Grid Grid.ColumnSpan="2" Panel.ZIndex="20" Visibility="{Binding HasNotification, Converter={StaticResource BoolToVis}}">
+            <Border HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,24,24" Width="390"
+                    Background="#F20E1219" BorderBrush="{StaticResource AccentBlueBrush}" BorderThickness="1" CornerRadius="12" Padding="16">
+                <StackPanel>
+                    <TextBlock Text="NEW POST FROM WATCHED GAME" FontSize="10" FontWeight="SemiBold" Foreground="{StaticResource AccentBlueBrush}"/>
+                    <TextBlock Text="{Binding NotificationTitle}" FontWeight="SemiBold" Foreground="White" Margin="0,7,0,0"/>
+                    <TextBlock Text="{Binding NotificationMessage}" Foreground="#D8DEEB" TextWrapping="Wrap" Margin="0,5,0,0"/>
+                    <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
+                        <Button Content="Open news inbox" Style="{StaticResource PillButton}" Margin="0,0,8,0"
+                                Command="{Binding OpenNotificationCommand}"/>
+                        <Button Content="Dismiss" Style="{StaticResource PillButton}" Command="{Binding CloseNotificationCommand}"/>
+                    </StackPanel>
+                </StackPanel>
             </Border>
         </Grid>
     </Grid>

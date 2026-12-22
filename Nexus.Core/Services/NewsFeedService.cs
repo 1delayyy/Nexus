@@ -1,6 +1,8 @@
 using System.Globalization;
 using System.Net;
 using System.Net.Http.Json;
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using Nexus.Models;
@@ -27,13 +29,16 @@ public static class NewsFeedService
         => el.ValueKind == JsonValueKind.String ? el.GetString() : null;
 
     /// <summary>Refresh news for every game with a known feed. Returns games updated.</summary>
-    public static async Task<int> RefreshAsync(ConfigService config, CancellationToken ct = default)
+    public static async Task<int> RefreshAsync(ConfigService config, CancellationToken ct = default,
+        IList<string>? failures = null)
     {
         int updated = 0;
         foreach (var game in config.Config.Games)
         {
+            if (game?.Home is null) continue;
             try
             {
+                var previousNews = game.Home.News;
                 if (string.Equals(game.Id, "genshin", StringComparison.OrdinalIgnoreCase))
                 {
                     var news = await FetchGenshinNewsAsync(ct);
@@ -41,6 +46,7 @@ public static class NewsFeedService
                     game.Home.News = news;
                     if (!game.Home.Tabs.Any(t => string.Equals(t, "Events", StringComparison.OrdinalIgnoreCase)))
                         game.Home.Tabs.Insert(0, "Events");
+                    NormalizeNews(game.Id, game.Home.News, previousNews);
                     updated++;
                     continue;
                 }
@@ -50,6 +56,7 @@ public static class NewsFeedService
                     if (news.Count == 0) continue;
                     game.Home.News = news;
                     game.Home.Tabs = new List<string> { "Events", "Bulletins" };
+                    NormalizeNews(game.Id, game.Home.News, previousNews);
                     updated++;
                     continue;
                 }
@@ -59,6 +66,7 @@ public static class NewsFeedService
                     if (news.Count == 0) continue;
                     game.Home.News = news;
                     game.Home.Tabs = new List<string> { "News", "Notices", "Events" };
+                    NormalizeNews(game.Id, game.Home.News, previousNews);
                     updated++;
                     continue;
                 }
@@ -68,6 +76,7 @@ public static class NewsFeedService
                     if (news.Count == 0) continue;
                     game.Home.News = news;
                     game.Home.Tabs = new List<string> { "News", "Notices", "Events" };
+                    NormalizeNews(game.Id, game.Home.News, previousNews);
                     updated++;
                     continue;
                 }
@@ -77,12 +86,73 @@ public static class NewsFeedService
                 if (steamNews.Count == 0) continue;
                 game.Home.News = steamNews;
                 game.Home.Tabs = new List<string> { "News", "Notices", "Events" };
+                NormalizeNews(game.Id, game.Home.News, previousNews);
                 updated++;
             }
-            catch { /* offline / API down — keep curated news */ }
+            catch (Exception ex)
+            {
+                // Offline / API down — keep curated news, but let the UI say
+                // that cached posts are being shown rather than implying success.
+                failures?.Add($"{game.Name}: {ex.Message}");
+            }
         }
+        EnsureNewsIds(config.Config);
         if (updated > 0) config.Save();
         return updated;
+    }
+
+    /// <summary>Assign deterministic IDs to curated and newly fetched posts.</summary>
+    public static void EnsureNewsIds(AppConfig config)
+    {
+        if (config?.Games is null) return;
+        foreach (var game in config.Games)
+        {
+            if (game?.Home is null) continue;
+            NormalizeNews(game.Id, game.Home.News);
+        }
+    }
+
+    public static void NormalizeNews(string gameId, IEnumerable<NewsItem>? items,
+        IEnumerable<NewsItem>? previousItems = null)
+    {
+        if (items is null) return;
+        var materialized = items.ToList();
+        var idByUrl = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+
+        // Reuse an earlier stable ID when the publisher keeps the same URL but
+        // changes mutable display metadata (title/date/tab). This keeps read
+        // state and notification history attached to the same post.
+        foreach (var item in previousItems ?? Enumerable.Empty<NewsItem>())
+        {
+            if (item is null || string.IsNullOrWhiteSpace(item.Id)) continue;
+            string? urlKey = NormalizeNewsUrl(item.Url);
+            if (urlKey is not null) idByUrl[urlKey] = item.Id;
+        }
+        foreach (var item in materialized)
+        {
+            if (item is null || !string.IsNullOrWhiteSpace(item.Id)) continue;
+            string? urlKey = NormalizeNewsUrl(item.Url);
+            if (urlKey is not null && idByUrl.TryGetValue(urlKey, out string? reusedId))
+            {
+                item.Id = reusedId;
+                continue;
+            }
+
+            string identity = urlKey is not null && !idByUrl.ContainsKey(urlKey)
+                ? $"{gameId}|{urlKey}"
+                : $"{gameId}|{item.Url}|{item.Text}|{item.Date}|{item.Tab}";
+            byte[] hash = SHA256.HashData(Encoding.UTF8.GetBytes(identity));
+            item.Id = Convert.ToHexString(hash)[..16].ToLowerInvariant();
+            if (urlKey is not null) idByUrl[urlKey] = item.Id;
+        }
+    }
+
+    private static string? NormalizeNewsUrl(string? url)
+    {
+        if (string.IsNullOrWhiteSpace(url)) return null;
+        if (!Uri.TryCreate(url, UriKind.Absolute, out Uri? uri)) return url.Trim();
+        return $"{uri.Scheme.ToLowerInvariant()}://{uri.Host.ToLowerInvariant()}" +
+               $"{uri.AbsolutePath.TrimEnd('/')}{uri.Query}";
     }
 
     /// <summary>

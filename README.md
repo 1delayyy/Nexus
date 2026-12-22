@@ -13,7 +13,7 @@ launches the game with one click. No hunting through folders or installers.
 
 ## Download
 
-Grab **`NexusSetup-1.0.0.exe`** from the
+Grab **`NexusSetup-1.2.0.exe`** from the
 [latest release](https://github.com/1delayyy/Nexus/releases/latest) and run it.
 The installer is per-user (no administrator prompt), installs to
 `%LocalAppData%\Programs\Nexus`, and adds a Start Menu entry (optional desktop
@@ -46,6 +46,13 @@ Windows 10/11 (x64).
 - **Check for updates.** Opens the official launcher visibly so you can watch
   patch checks and downloads there. Nexus shows a live status while the
   launcher is working, and clears it once the launcher goes idle or exits.
+- **Library, updates, news, and diagnostics workspaces.** The sidebar opens a
+  Library insights dashboard, a per-game official update centre, a unified
+  news/events inbox with watch/read filters and notifications, and structured
+  launch diagnostics with official-launcher recovery.
+- **Named launch profiles.** Settings → GAMES lets you save and apply reusable
+  install/HDR, launch-mode, window, and custom-argument combinations. Custom
+  arguments are appended to direct launches; window treatment is best-effort.
 - **Download / Install.** For games that aren't installed, Nexus sends you to
   the **Steam** store page first, then **Epic Games Store**, then the
   publisher's official launcher download page. The Options menu also lists
@@ -61,7 +68,7 @@ Windows 10/11 (x64).
 
 | Mode | What it does |
 |---|---|
-| **Smart (auto)** *(default)* | Tries the game executable directly; falls back to the official launcher running hidden in the background. |
+| **Smart (auto)** *(default)* | Tries the game executable directly when supported; games with a required launcher handshake use that launcher. Falls back to the official launcher running hidden in the background. |
 | **Direct only** | Starts the game executable directly, never touching the official launcher. Fastest, but may fail where a launcher login is required. |
 | **Hide launcher** | Always starts the official launcher and minimises it; login and patching happen there, then the game opens. Most compatible. |
 
@@ -69,7 +76,9 @@ Windows 10/11 (x64).
 
 Everything lives in **`%APPDATA%\Nexus\config.json`** — game paths, chosen
 install, launch mode, and store links. Plain JSON, safe to edit by hand.
-Corrupted config is backed up to `config.json.bak` and reseeded.
+Corrupted config is backed up to `config.json.bak` and reseeded. Launch profiles,
+watch/read state, play time, and official-update metadata are stored there too.
+Structured launch history is appended to `%APPDATA%\Nexus\diagnostics\launches.jsonl`.
 
 Run `Nexus --scan` to write a detection report to
 `%APPDATA%\Nexus\scan-report.json` without opening the GUI.
@@ -81,7 +90,7 @@ publish + Inno Setup):
 
 ```powershell
 .\build-release.ps1
-# -> dist\NexusSetup-1.0.0.exe
+# -> dist\NexusSetup-1.2.0.exe
 ```
 
 Or build just the app:
