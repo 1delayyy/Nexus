@@ -25,6 +25,8 @@ public class LibraryViewModel : ViewModelBase
     }
 
     public ObservableCollection<LibraryGameItem> Games { get; } = new();
+    public ObservableCollection<LibraryGameItem> MostPlayedGames { get; } = new();
+    public ObservableCollection<LibrarySessionItem> RecentSessions { get; } = new();
     public RelayCommand RefreshCommand { get; }
 
     private string _installedCountText = "0";
@@ -60,6 +62,27 @@ public class LibraryViewModel : ViewModelBase
     {
         get => _lastPlayedText;
         private set => SetField(ref _lastPlayedText, value);
+    }
+
+    private string _last7DaysText = "0m";
+    public string Last7DaysText
+    {
+        get => _last7DaysText;
+        private set => SetField(ref _last7DaysText, value);
+    }
+
+    private int _last7DaysSessionCount;
+    public int Last7DaysSessionCount
+    {
+        get => _last7DaysSessionCount;
+        private set => SetField(ref _last7DaysSessionCount, value);
+    }
+
+    private bool _hasPlayHistory;
+    public bool HasPlayHistory
+    {
+        get => _hasPlayHistory;
+        private set => SetField(ref _hasPlayHistory, value);
     }
 
     private bool _isBusy;
@@ -180,6 +203,13 @@ public class LibraryViewModel : ViewModelBase
         }
     }
 
+    /// <summary>Cheap play-activity refresh: rebuild rows (and summary) only,
+    /// without a directory-size scan or <see cref="RefreshAsync"/>.</summary>
+    public void RefreshPlayActivity()
+    {
+        RebuildRows();
+    }
+
     private List<LibraryGameItem> RebuildRows()
     {
         var rows = new List<LibraryGameItem>();
@@ -221,6 +251,39 @@ public class LibraryViewModel : ViewModelBase
         TotalPlayTimeText = LibraryGameItem.FormatPlayTime(playMilliseconds);
         LastPlayedText = LibraryGameItem.FormatLastPlayed(lastPlayed);
         TotalSizeText = LibraryGameItem.FormatBytes(totalSize ?? CachedTotalSize(rows));
+
+        // Play history across all settings. PlaySessions can be null on a
+        // setting deserialized from an older config, so guard each row.
+        IEnumerable<PlaySession> allSessions = rows.SelectMany(row =>
+            row.Setting.PlaySessions ?? Enumerable.Empty<PlaySession>());
+
+        var last7Days = PlaySessionStats.GetLast7Days(allSessions, DateTime.UtcNow);
+        Last7DaysText = LibraryGameItem.FormatPlayTime(last7Days.Last7DaysMilliseconds);
+        Last7DaysSessionCount = Math.Max(0, last7Days.Last7DaysSessionCount);
+
+        HasPlayHistory = playMilliseconds > 0 || rows.Any(row =>
+            row.Setting.PlaySessions is { } sessions && sessions.Any(session => session is not null));
+
+        MostPlayedGames.Clear();
+        foreach (var row in rows
+                     .Where(row => row.Setting.TotalPlayMilliseconds > 0)
+                     .OrderByDescending(row => row.Setting.TotalPlayMilliseconds)
+                     .ThenByDescending(row => row.Setting.LastPlayedUtc)
+                     .ThenBy(row => row.Id, StringComparer.Ordinal)
+                     .Take(3))
+        {
+            MostPlayedGames.Add(row);
+        }
+
+        RecentSessions.Clear();
+        foreach (var session in PlaySessionStats.GetRecentSessions(allSessions, 5))
+        {
+            if (session is null) continue;
+            var row = rows.FirstOrDefault(candidate =>
+                string.Equals(candidate.Id, session.GameId, StringComparison.OrdinalIgnoreCase));
+            string gameName = row?.Name ?? (string.IsNullOrWhiteSpace(session.GameId) ? "" : session.GameId);
+            RecentSessions.Add(new LibrarySessionItem(session, gameName));
+        }
     }
 
     private static long CachedTotalSize(IEnumerable<LibraryGameItem> rows)
@@ -567,6 +630,50 @@ public class LibraryGameItem : ViewModelBase
         try { return value.Value.ToLocalTime().ToString("g", CultureInfo.CurrentCulture); }
         catch { return value.Value.ToString("g", CultureInfo.InvariantCulture); }
     }
+}
+
+/// <summary>Display-only recent play session for the library summary.</summary>
+public class LibrarySessionItem
+{
+    public LibrarySessionItem(PlaySession session, string gameName)
+        : this(
+            session?.GameId ?? "",
+            gameName ?? "",
+            session?.StartedUtc ?? default,
+            session?.EndedUtc ?? default,
+            session?.DurationMilliseconds ?? 0)
+    {
+    }
+
+    public LibrarySessionItem(
+        string gameId,
+        string gameName,
+        DateTime startedUtc,
+        DateTime endedUtc,
+        long durationMilliseconds)
+    {
+        GameId = gameId ?? "";
+        GameName = gameName ?? "";
+        StartedUtc = startedUtc;
+        EndedUtc = endedUtc;
+        // Prefer the recorded duration; fall back to the elapsed span for
+        // sessions persisted before a duration was stored.
+        DurationMilliseconds = durationMilliseconds > 0
+            ? durationMilliseconds
+            : endedUtc > startedUtc
+                ? (long)(endedUtc - startedUtc).TotalMilliseconds
+                : 0;
+        StartedText = StartedUtc == default ? "" : LibraryGameItem.FormatLastPlayed(StartedUtc);
+        DurationText = LibraryGameItem.FormatPlayTime(DurationMilliseconds);
+    }
+
+    public string GameId { get; }
+    public string GameName { get; }
+    public DateTime StartedUtc { get; }
+    public DateTime EndedUtc { get; }
+    public long DurationMilliseconds { get; }
+    public string StartedText { get; }
+    public string DurationText { get; }
 }
 
 /// <summary>One diagnostics-row retry request, preserving the original option identity.</summary>

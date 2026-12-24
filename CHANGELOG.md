@@ -4,6 +4,24 @@ All notable changes to Nexus are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.3.0] — 2026-12-24
+
+### Added
+
+- **Persisted play-session history** for each game, recorded alongside the
+  existing lifetime play-time aggregates.
+- **Rolling last-7-days play-time total** in the Library, derived from the
+  recorded play sessions.
+- **Most-played and recent sessions** shown in the Library, based on the
+  persisted play-session history.
+
+### Changed
+
+- Play-session history is capped at the **200 most recent sessions per game**;
+  older sessions are pruned on save. Lifetime aggregates
+  (`totalPlayMilliseconds` and last-played timestamps) remain authoritative
+  and are unaffected by that pruning.
+
 ## [1.2.0] — 2026-12-22
 
 ### Added

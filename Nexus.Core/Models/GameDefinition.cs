@@ -347,6 +347,31 @@ public class LauncherHome
     public string VersionInfo { get; set; } = "";
 }
 
+/// <summary>One recorded play session for a game.</summary>
+public class PlaySession
+{
+    [JsonPropertyName("id")]
+    public string Id { get; set; } = Guid.NewGuid().ToString("N");
+
+    [JsonPropertyName("gameId")]
+    public string GameId { get; set; } = "";
+
+    [JsonPropertyName("optionId")]
+    public string? OptionId { get; set; }
+
+    [JsonPropertyName("profileId")]
+    public string? ProfileId { get; set; }
+
+    [JsonPropertyName("startedUtc")]
+    public DateTime StartedUtc { get; set; }
+
+    [JsonPropertyName("endedUtc")]
+    public DateTime EndedUtc { get; set; }
+
+    [JsonPropertyName("durationMilliseconds")]
+    public long DurationMilliseconds { get; set; }
+}
+
 /// <summary>Per-game user preferences persisted in config.json.</summary>
 public class GameUserSetting
 {
@@ -390,6 +415,9 @@ public class GameUserSetting
 
     [JsonPropertyName("totalPlayMilliseconds")]
     public long TotalPlayMilliseconds { get; set; }
+
+    [JsonPropertyName("playSessions")]
+    public List<PlaySession> PlaySessions { get; set; } = new();
 
     [JsonPropertyName("installSizeBytes")]
     public long InstallSizeBytes { get; set; }

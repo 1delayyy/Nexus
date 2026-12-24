@@ -1,5 +1,5 @@
 #define MyAppName "Nexus"
-#define MyAppVersion "1.2.0"
+#define MyAppVersion "1.3.0"
 #define MyAppPublisher "1delayyy"
 #define MyAppURL "https://github.com/1delayyy/Nexus"
 #define MyAppExeName "Nexus.exe"

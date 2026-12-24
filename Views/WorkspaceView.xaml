@@ -66,7 +66,70 @@
                             <StackPanel><TextBlock Text="{Binding Library.TotalPlayTimeText}" FontSize="25" FontWeight="Bold" Foreground="White"/><TextBlock Text="TOTAL PLAY TIME" Foreground="#8A93A6" FontSize="10" Margin="0,5,0,0"/></StackPanel>
                         </Border>
                     </UniformGrid>
-                    <TextBlock Text="{Binding Library.LastPlayedText}" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,0,8"/>
+                    <StackPanel Margin="0,4,0,12" Visibility="{Binding Library.HasPlayHistory, Converter={StaticResource BoolToVis}}">
+                        <Grid Margin="0,0,0,10">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="PLAY ACTIVITY" FontSize="12" FontWeight="SemiBold" Foreground="White" VerticalAlignment="Center"/>
+                            <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                                <TextBlock Text="Last 7 days:" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,6,0"/>
+                                <TextBlock Text="{Binding Library.Last7DaysText}" Foreground="#D8DEEB" Margin="0,0,6,0"/>
+                                <TextBlock Text="{Binding Library.Last7DaysSessionCount, StringFormat={}{0} sessions}" Foreground="#D8DEEB"/>
+                            </StackPanel>
+                        </Grid>
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="12"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0">
+                                <TextBlock Text="MOST PLAYED" FontSize="11" FontWeight="SemiBold" Foreground="#8A93A6" Margin="0,0,0,8"/>
+                                <ItemsControl ItemsSource="{Binding Library.MostPlayedGames}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Border Style="{StaticResource WorkspaceRow}">
+                                                <Grid>
+                                                    <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                                    <StackPanel>
+                                                        <TextBlock Text="{Binding Name}" FontSize="15" FontWeight="SemiBold" Foreground="White"/>
+                                                        <WrapPanel Margin="0,7,0,0">
+                                                            <TextBlock Text="{Binding PlayTimeText}" Foreground="#D8DEEB" Margin="0,0,14,0"/>
+                                                            <TextBlock Text="{Binding LastPlayedText}" Foreground="#8A93A6"/>
+                                                        </WrapPanel>
+                                                    </StackPanel>
+                                                    <Button Grid.Column="1" Content="Open game" Style="{StaticResource WorkspaceButton}"
+                                                            Command="{Binding OpenCommand}" VerticalAlignment="Center"/>
+                                                </Grid>
+                                            </Border>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </StackPanel>
+                            <StackPanel Grid.Column="2">
+                                <TextBlock Text="RECENT SESSIONS" FontSize="11" FontWeight="SemiBold" Foreground="#8A93A6" Margin="0,0,0,8"/>
+                                <ItemsControl ItemsSource="{Binding Library.RecentSessions}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Border Style="{StaticResource WorkspaceRow}">
+                                                <StackPanel>
+                                                    <TextBlock Text="{Binding GameName}" FontSize="15" FontWeight="SemiBold" Foreground="White"/>
+                                                    <WrapPanel Margin="0,7,0,0">
+                                                        <TextBlock Text="{Binding DurationText}" Foreground="#D8DEEB" Margin="0,0,14,0"/>
+                                                        <TextBlock Text="{Binding StartedText}" Foreground="#8A93A6"/>
+                                                    </WrapPanel>
+                                                </StackPanel>
+                                            </Border>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </StackPanel>
+                        </Grid>
+                    </StackPanel>
+                    <TextBlock Text="No play time recorded yet — sessions will appear here after you play." Foreground="{StaticResource TextSecondaryBrush}" TextWrapping="Wrap" Margin="0,4,0,12"
+                               Visibility="{Binding Library.HasPlayHistory, Converter={StaticResource InvBoolToVis}}"/>
                     <TextBlock Text="{Binding Library.Status}" Foreground="#D8DEEB" TextWrapping="Wrap" Margin="0,0,0,12"/>
                     <ItemsControl ItemsSource="{Binding Library.Games}">
                         <ItemsControl.ItemTemplate>

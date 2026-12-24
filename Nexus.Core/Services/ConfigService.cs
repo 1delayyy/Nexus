@@ -461,6 +461,8 @@ public class ConfigService
             Config.User[game.Id] = s;
         }
         s.Profiles ??= new List<LaunchProfile>();
+        s.PlaySessions ??= new List<PlaySession>();
+        s.PlaySessions = s.PlaySessions.Where(session => session is not null).ToList();
         s.CustomArguments ??= "";
         s.UpdateStatus ??= "";
         return s;

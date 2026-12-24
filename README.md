@@ -13,7 +13,7 @@ launches the game with one click. No hunting through folders or installers.
 
 ## Download
 
-Grab **`NexusSetup-1.2.0.exe`** from the
+Grab **`NexusSetup-1.3.0.exe`** from the
 [latest release](https://github.com/1delayyy/Nexus/releases/latest) and run it.
 The installer is per-user (no administrator prompt), installs to
 `%LocalAppData%\Programs\Nexus`, and adds a Start Menu entry (optional desktop
@@ -49,7 +49,9 @@ Windows 10/11 (x64).
 - **Library, updates, news, and diagnostics workspaces.** The sidebar opens a
   Library insights dashboard, a per-game official update centre, a unified
   news/events inbox with watch/read filters and notifications, and structured
-  launch diagnostics with official-launcher recovery.
+  launch diagnostics with official-launcher recovery. The Library also shows
+  a rolling last-7-days play-time total, most-played games, and recent play
+  sessions from the persisted play-session history.
 - **Named launch profiles.** Settings → GAMES lets you save and apply reusable
   install/HDR, launch-mode, window, and custom-argument combinations. Custom
   arguments are appended to direct launches; window treatment is best-effort.
@@ -78,7 +80,11 @@ Everything lives in **`%APPDATA%\Nexus\config.json`** — game paths, chosen
 install, launch mode, and store links. Plain JSON, safe to edit by hand.
 Corrupted config is backed up to `config.json.bak` and reseeded. Launch profiles,
 watch/read state, play time, and official-update metadata are stored there too.
-Structured launch history is appended to `%APPDATA%\Nexus\diagnostics\launches.jsonl`.
+Play-session history is persisted per game in the same `config.json` (each
+session's start/end time and duration), capped at the 200 most recent sessions
+per game; lifetime play-time aggregates remain authoritative when older
+sessions are pruned. Structured launch history is appended to
+`%APPDATA%\Nexus\diagnostics\launches.jsonl`.
 
 Run `Nexus --scan` to write a detection report to
 `%APPDATA%\Nexus\scan-report.json` without opening the GUI.
@@ -90,7 +96,7 @@ publish + Inno Setup):
 
 ```powershell
 .\build-release.ps1
-# -> dist\NexusSetup-1.2.0.exe
+# -> dist\NexusSetup-1.3.0.exe
 ```
 
 Or build just the app:

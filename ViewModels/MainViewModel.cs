@@ -539,6 +539,7 @@ public class MainViewModel : ViewModelBase
         }
         if (IsUpdatesPage) Updates.Refresh();
         if (IsDiagnosticsPage) Diagnostics.Refresh();
+        if (IsLibraryPage) Library.RefreshPlayActivity();
     }
 
     internal void FinalizeRuntimeSessions()

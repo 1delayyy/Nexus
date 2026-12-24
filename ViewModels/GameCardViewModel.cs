@@ -18,6 +18,8 @@ public class GameCardViewModel : ViewModelBase
     private readonly LaunchService _launch;
     private DateTime? _runningSinceUtc;
     private int _runningPid;
+    private string? _runningOptionId;
+    private string? _runningProfileId;
     private static readonly DateTime HostProcessStartUtc = SafeHostProcessStartUtc();
     private bool _profileHdrEnabled;
 
@@ -865,6 +867,8 @@ public class GameCardViewModel : ViewModelBase
     {
         _runningSinceUtc = other._runningSinceUtc;
         _runningPid = other._runningPid;
+        _runningOptionId = other._runningOptionId;
+        _runningProfileId = other._runningProfileId;
         IsRunning = other.IsRunning;
     }
 
@@ -872,12 +876,31 @@ public class GameCardViewModel : ViewModelBase
     {
         if (_runningSinceUtc is { } started)
         {
-            long elapsed = (long)(DateTime.UtcNow - started).TotalMilliseconds;
-            if (elapsed > 0) _setting.TotalPlayMilliseconds += elapsed;
+            DateTime endedUtc = DateTime.UtcNow;
+            long elapsed = (long)(endedUtc - started).TotalMilliseconds;
+            string? optionId = _runningOptionId;
+            string? profileId = _runningProfileId;
+            if (elapsed > 0)
+            {
+                _setting.TotalPlayMilliseconds += elapsed;
+                _setting.PlaySessions ??= new List<PlaySession>();
+                _setting.PlaySessions.Add(new PlaySession
+                {
+                    GameId = _game.Id,
+                    OptionId = optionId,
+                    ProfileId = profileId,
+                    StartedUtc = started,
+                    EndedUtc = endedUtc,
+                    DurationMilliseconds = elapsed,
+                });
+                PlaySessionStats.PruneSessions(_setting.PlaySessions, 200);
+            }
             _runningSinceUtc = null;
             _config.Save();
             OnPropertyChanged(nameof(PlayTimeText));
         }
+        _runningOptionId = null;
+        _runningProfileId = null;
         _runningPid = 0;
     }
 
@@ -928,6 +951,8 @@ public class GameCardViewModel : ViewModelBase
                 DateTime started = ResolveSessionStart(runningPid);
                 _runningSinceUtc = started;
                 _runningPid = runningPid;
+                _runningOptionId = SelectedOption.Id;
+                _runningProfileId = _setting.ActiveProfileId;
                 _setting.LastPlayedUtc = started;
                 _config.Save();
                 OnPropertyChanged(nameof(LastPlayedText));
